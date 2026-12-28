@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Status | In Progress |
-| Revision | 0.97 |
+| Revision | 0.98 |
 | Owner | Kun Xie |
 | Last updated | 2026-12-28 |
 
@@ -579,6 +579,40 @@ copies encrypted.
 These rules apply within one browser profile on one device (FR-7.2.2).
 Unless otherwise stated, each example begins after the owner unlocks.
 Only protected items require unlocking.
+
+<details>
+<summary><strong>Browser session diagram:</strong> how a session unlocks, stays unlocked, and locks</summary>
+
+```mermaid
+stateDiagram-v2
+    state "Inactivity warning" as Warning
+    state "Grace period" as Grace
+    [*] --> Locked: Session starts
+    Locked --> Unlocked: Correct master password
+    Unlocked --> Warning: Timeout is near
+    Warning --> Unlocked: Owner interacts
+    Unlocked --> Grace: Last tab closes or refreshes
+    Grace --> Unlocked: Tab returns in time
+    Unlocked --> Locked: Immediate lock
+    Warning --> Locked: Timeout or immediate lock
+    Grace --> Locked: Grace period or timeout ends
+```
+
+| State | What happens | Rules |
+| --- | --- | --- |
+| **Locked** | Protected items stay hidden. Standard items remain accessible. | FR-7.2.1 |
+| **Unlocked** | Protected items are accessible in every tab. Owner interactions reset the shared inactivity timer. | FR-7.2.1, FR-7.2.2 |
+| **Inactivity warning** | The session is still unlocked, and every tab shows a countdown. Closing the last tab also starts the grace period. | FR-7.2.5, FC-7.2.1 |
+| **Grace period** | No tab is open, but the session is still unlocked. The inactivity timer keeps running. | FC-7.2.1 |
+
+An **immediate lock** happens when the owner selects Lock or “Lock Now”, the
+master password is changed or reset, or the device loses its connection to
+Cloud Drive (FR-7.2.2, FR-7.2.3, FR-7.2.5, FR-7.2.6). A password change or
+reset also locks a session in its grace period.
+
+This is a summary. The requirements above and the rules below have the full details.
+
+</details>
 
 | Action | Session status |
 | --- | --- |
