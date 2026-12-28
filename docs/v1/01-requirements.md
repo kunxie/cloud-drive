@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Status | In Progress |
-| Revision | 0.91 |
+| Revision | 0.92 |
 | Owner | Kun Xie |
 | Last updated | 2026-12-28 |
 
@@ -325,7 +325,7 @@ parent path.
 | FC-3.1.7 | Unicode support | Support international characters, including Chinese characters and emoji. | ![Proposed][proposed] |
 | FC-3.1.8 | Folder naming | Apply the same naming constraints to files and folders. | ![Proposed][proposed] |
 | FC-3.1.9 | Naming consistency | Apply naming constraints during creation, upload, rename, and move operations. | ![Proposed][proposed] |
-| FC-3.1.10 | Name conflict message | For uploads, folder creation, renames, and moves, use the same message for any existing or reserved name, whether standard or protected. Display “This name is unavailable in the destination folder. Choose another name and try again.” Reveal no details about the conflicting item or reservation. | ![Proposed][proposed] |
+| FC-3.1.10 | Name conflict message | For uploads, folder creation, renames, and moves, use the same message for any existing or reserved name, whether standard or protected. Display **“This name is unavailable in the destination folder. Choose another name and try again.”** Reveal no details about the conflicting item or reservation. | ![Proposed][proposed] |
 
 ##### Cross-platform naming rules
 
