@@ -65,6 +65,10 @@ Use the following eight sections in order.
 7. **Success Metrics and Acceptance Criteria** explains how to verify the release.
 8. **Open Questions** tracks decisions that still need an answer.
 
+End with **Appendix A. Terminology**. Define each special term there once,
+using the standard industry term where one exists. Link to it where the term
+is introduced.
+
 ### Requirement status
 
 Use one Status column for every FR, FC, NFR, and AC. Each entry has its
@@ -88,28 +92,28 @@ entries block release. Deferred and Retired entries do not.
 
 Copy the relevant table into the PRD and replace the placeholders.
 Group functional requirements and file constraints into one numbered
-subsection per [shared category](#shared-categories), with constraints after
-the requirements they affect. The heading replaces a Category column. In NFR
-and AC tables, choose the category matching the ID block for each row,
-including acceptance criteria that cover multiple categories.
+subsection per [category](#categories) and [group](#groups), with
+constraints after the requirements they affect. Group non-functional
+requirements by category, and acceptance criteria by category and group. Use
+the same category and group numbers in every section.
 Use the version number in the file constraint header.
 
 ```markdown
 | ID | Feature | Requirement | Status |
 | --- | --- | --- | --- |
-| FR-xxx | Feature | What the owner can do | 🔵 Proposed |
+| FR-x.x.x | Feature | What the owner can do | 🔵 Proposed |
 
 | ID | Constraint | V1 rule | Status |
 | --- | --- | --- | --- |
-| FC-xxx | Property | Limit or rule | 🔵 Proposed |
+| FC-x.x.x | Property | Limit or rule | 🔵 Proposed |
 
-| ID | Category | Quality | Release criteria | Status |
-| --- | --- | --- | --- | --- |
-| NFR-xxx | Category | Quality | Observable outcome | 🔵 Proposed |
+| ID | Quality | Release criteria | Status |
+| --- | --- | --- | --- |
+| NFR-x.x.x | Quality | Observable outcome | 🔵 Proposed |
 
-| ID | Category | Given | When | Then | Covers | Status |
-| --- | --- | --- | --- | --- | --- | --- |
-| AC-xxx | Category | Starting state | Action | Expected result | FR-xxx | 🔵 Proposed |
+| ID | Given | When | Then | Covers | Status |
+| --- | --- | --- | --- | --- | --- |
+| AC-x.x.x | Starting state | Action | Expected result | FR-x.x.x | 🔵 Proposed |
 ```
 
 #### Planning the next version
@@ -126,47 +130,54 @@ Use the version number in the file constraint header.
 
 ### Identifiers and verification
 
-For every ID series, reserve numbers 000–099 and all numbers ending in
-`00`. Start at `101`. In a sequential series, skip from `199` to `201`.
+Write each ID as `TYPE-category.group.number`, such as `FR-1.2.3`.
 
-#### Shared categories
+| Part | Meaning |
+| --- | --- |
+| Type | FR for functional requirements, FC for file constraints, NFR for non-functional requirements, AC for acceptance criteria |
+| Category | The product area, with the same number for every type |
+| Group | One function within the category |
+| Number | Starts at 1 with no leading zeros, counted separately for each type and group |
 
-Use the same category blocks for functional requirements (FR), file
-constraints (FC), non-functional requirements (NFR), and acceptance
-criteria (AC). Each series numbers its entries independently.
+For example, `FR-7.2.1` and `AC-7.2.1` both concern the session lock, but
+they are not a pair. The Covers column shows what each AC verifies.
 
-| Block | Category | Scope |
+#### Categories
+
+| Number | Category | Groups in V1 |
 | --- | --- | --- |
-| 101–199 | Upload | Progress, interruption, resume, cancellation, cleanup |
-| 201–299 | Download | Retrieval, original formats, content integrity |
-| 301–399 | Preview | Supported formats, preview behavior, thumbnails |
-| 401–499 | File and folder management | Navigation, creation, rename, move, deletion, editable metadata |
-| 501–599 | Access control | Owner verification, permissions, direct links |
-| 601–699 | Encryption | Protection, locking, unlocking, key recovery |
-| 701–799 | File properties and naming | Size, file types, names, Unicode, duplicate detection |
-| 801–899 | File safety | Content validation, execution prevention, preview isolation |
-| 901–999 | User experience | Responsive layout, accessibility, usability |
+| 1 | Access control | 1.1 Owner verification, 1.2 Direct links |
+| 2 | File and folder management | 2.1 Folders and navigation, 2.2 Rename and move, 2.3 Deletion, 2.4 Locks and concurrency |
+| 3 | File properties and naming | 3.1 Names, 3.2 Size, 3.3 File types |
+| 4 | Upload | 4.1 Single upload, 4.2 Batch upload, 4.3 Resume and cleanup, 4.4 Cancel, 4.5 Concurrency, 4.6 Uploads during session lock |
+| 5 | Preview | 5.1 Formats and fallback, 5.2 Size limits, 5.3 Thumbnails, 5.4 Additional details, 5.5 Changes while open |
+| 6 | Download | 6.1 Original files, 6.2 Concurrency, 6.3 Downloads during session lock |
+| 7 | Encryption | 7.1 Protecting items, 7.2 Session lock, 7.3 Master password, 7.4 Recovery key, 7.5 Protection conversion |
+| 8 | User experience | 8.1 Folder view, 8.2 Sorting and grouping, 8.3 Live updates, 8.4 Responsive layout, 8.5 Browser support |
+| 9 | File safety | 9.1 Content validation, 9.2 Execution prevention, 9.3 Preview isolation, 9.4 Download safety |
+| 10 | Trash and recovery | 10.1 Trash bin |
+| 11 | Backup and disaster recovery | 11.1 Library backup and restore |
 
-#### Potential future categories
+#### Groups
 
-These proposed blocks carry no release commitments.
+- Give each function its own group, even if it has only one requirement,
+  so that it can grow independently.
+- Add a new function as the next unused group in its category. For example,
+  account registration could become 1.3 under Access control. Add a new
+  category after the last one. Update the table above first.
+- Never renumber existing groups or categories to make room.
+- Do not create a group in the PRD until it has a requirement.
 
-| Block | Category | Scope |
-| --- | --- | --- |
-| 1001–1099 | Search | Queries, filters, results |
-| 1101–1199 | Sharing | Shared links, invitations, revocation |
-| 1201–1299 | User management | Registration, accounts, user administration |
-| 1301–1399 | Version history | Prior versions and rollback |
-| 1401–1499 | Trash and recovery | Deleted items, retention, restoration |
-| 1501–1599 | Storage management | Usage, quotas, capacity alerts |
-| 1601–1699 | Backup and disaster recovery | Automated library backups, restoration, recovery testing |
+Search, sharing, version history, and storage management are possible future
+categories. They carry no release commitment and have no numbers yet.
 
 #### Assigning and verifying IDs
 
-- Choose the primary behavior for cross-category entries. List every
+- Choose the group of the primary behavior for entries that span several groups. List every
   requirement a scenario verifies in its Covers column.
-- Use the next unused ID within the block. Leave unused blocks empty.
-  Record new categories here before assigning IDs.
+- Use the next unused number within the group.
+- IDs may be renumbered only before implementation starts. After that, keep
+  every ID, even if its requirement moves to another group.
 - Assign question IDs (Q) sequentially. Leave gaps when questions are removed.
 - Keep IDs stable when reordering entries and never reuse a retired ID.
 - When a question is resolved, update the relevant requirements and
@@ -175,8 +186,7 @@ These proposed blocks carry no release commitments.
 ## Revision checklist
 
 - [ ] Each change belongs in this document and adds useful information.
-- [ ] Each FR and FC is in the subsection for its category. Each NFR and AC
-  category matches its ID block.
+- [ ] Each ID matches the category and group of the subsection it is in.
 - [ ] Terms, scope, statuses, and assumptions are consistent.
 - [ ] The PRD stays technology-independent and distinguishes open decisions.
 - [ ] In-scope requirements have testable outcomes and valid ID references.
