@@ -3,16 +3,16 @@
 | Field | Value |
 | --- | --- |
 | Status | In Progress |
-| Revision | 0.78 |
+| Revision | 0.79 |
 | Owner | Kun Xie |
-| Last updated | 2026-12-27 |
+| Last updated | 2026-12-28 |
 
 ## 1. Overview
 
 Cloud Drive is a private, cross-platform cloud storage service for storing,
 organizing, previewing, retrieving, and selectively encrypting personal files.
 
-V1 provides a responsive web interface for desktop and mobile browsers.
+V1 provides **a responsive web interface** for desktop and mobile browsers.
 Future versions may add native apps for iOS, macOS, and other platforms.
 
 ## 2. Problem Statement
@@ -57,16 +57,29 @@ timeouts for uploads and downloads are also deferred.
 
 ## 4. Target Users and Use Cases
 
-The owner is the only user in V1.
+The owner is the only user in V1 and reaches the drive only through a
+**private network** (FR-501). They switch between their own Mac, iPhone, and
+iPad (NFR-902), and are responsible for keeping the master password and
+recovery key safe.
 
-- **Organize a trip.** Create a folder under Photos and upload pictures
-  and videos from a phone. Later, preview a clip on a laptop to decide
-  which original to download.
+- **Organize a trip.** Create a folder under Photos and upload a few
+  favorite pictures and videos from a phone, one at a time. Later, preview
+  a clip on a laptop to decide which original to download.
+- **Resume an interrupted upload.** Lose the connection while uploading a
+  large video from a phone. When it returns, continue in the same open page
+  without starting over.
 - **Retrieve a document.** Open the drive on another device, browse to the
   document’s folder, and download the original. After editing it locally,
   upload the revision as a new file with a distinct name in that folder.
 - **Protect sensitive records.** Protect a folder before uploading a medical
   record, then unlock it on another device to preview the record.
+- **Protect an existing file.** Realize that a tax document already in the
+  drive is sensitive, and protect it in place.
+- **Step away from an unlocked device.** Leave a protected file open on a
+  laptop. The session locks itself after a period of inactivity and hides
+  the file.
+- **Recover from a forgotten password.** Use the saved recovery key to set
+  a new master password and regain access to protected files.
 
 ### Possible future access options
 
