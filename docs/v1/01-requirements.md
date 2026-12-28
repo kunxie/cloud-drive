@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Status | In Progress |
-| Revision | 0.89 |
+| Revision | 0.90 |
 | Owner | Kun Xie |
 | Last updated | 2026-12-28 |
 
@@ -166,6 +166,31 @@ This is a summary. See [file links](#file-links) for the full rules.
 Check network access first (FR-1.1.1). For authorized requests, handle
 invalid links under FR-1.2.2 before applying the tables below. The browser
 session determines whether protected items are unlocked (FR-7.2.1).
+
+<details>
+<summary><strong>Direct link flowchart:</strong> what happens when the owner opens a file or folder link</summary>
+
+```mermaid
+flowchart TD
+    open([Owner opens a direct link]) --> network{{Network access authorized?}}
+    network -- No --> deny[Deny access]
+    network -- Yes --> valid{{Link still valid?}}
+    valid -- No --> missing[Show 404 Not Found]
+    valid -- Yes --> locked{{Protected item in a locked session?}}
+    locked -- Yes --> prompt[Show Locked File or Locked Folder and ask for the master password]
+    prompt -- Wrong password --> prompt
+    prompt -- Cancel on a folder link --> root[Return to the drive root, still locked]
+    prompt -- Correct password --> type{{File or folder?}}
+    locked -- No --> type
+    type -- Folder --> folder([Open the folder])
+    type -- File --> preview{{Preview available?}}
+    preview -- Yes --> show([Open the preview])
+    preview -- No --> download([Offer the original download])
+```
+
+This is a summary. The tables below have the full rules.
+
+</details>
 
 ###### File links
 
