@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Status | In Progress |
-| Revision | 0.90 |
+| Revision | 0.91 |
 | Owner | Kun Xie |
 | Last updated | 2026-12-28 |
 
@@ -260,6 +260,38 @@ all affected descendants.
 | FR-2.3.3 | All-or-nothing deletion | After confirmation, permanently delete the selected item and all its descendants together. No device may see a partially deleted folder. If deletion fails, report the failure and leave the entire selection intact and unchanged. | ![Proposed][proposed] |
 
 #### 5.2.4 Locks and concurrency
+
+This table summarizes what the owner can do with an item, from any tab or
+device, while another operation holds a [lock](#a3-locks-and-concurrency) on it.
+
+| New action | Shared lock held by an upload, a download, or a move into the folder | Exclusive lock held by a rename, move, deletion, or protection change |
+| --- | --- | --- |
+| Browse or preview | Allowed | Allowed |
+| Start a download | Allowed | **Blocked** (FR-6.2.3) |
+| Start an upload into the folder | Allowed, but only one upload can run at a time (FR-4.5.2) | **Blocked** (FR-2.4.1, FR-2.4.3) |
+| Rename, move, delete, or change protection | **Blocked** (FR-2.4.1, FR-2.4.4) | **Blocked** (FR-2.4.1, FR-2.4.3) |
+
+Blocked actions are never queued. The owner tries again after the lock ends.
+
+<details>
+<summary><strong>Exclusive lock diagram:</strong> how an exclusive lock starts and ends</summary>
+
+```mermaid
+stateDiagram-v2
+    [*] --> Held: Change submitted or delete dialog opens
+    Held --> Held: Lease renewed while the operation is active
+    Held --> Released: Operation succeeds, fails, or is canceled
+    Held --> Expired: Lease not renewed in time
+    Released --> [*]: Other operations can start
+    Expired --> [*]: Other operations can start, and the old one is rejected
+```
+
+For example, a laptop crashes while moving a folder. Nothing renews the
+lease, so the lock expires (FC-2.4.1) and a phone can change the folder. If the
+laptop returns, its old move is rejected (FR-2.4.2). Protection conversions
+have no lease and follow FR-7.5.6 instead.
+
+</details>
 
 | ID | Feature | Requirement | &numsp;&numsp;Status&numsp;&numsp; |
 | --- | --- | --- | --- |
