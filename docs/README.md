@@ -87,18 +87,21 @@ entries block release. Deferred and Retired entries do not.
 #### Table templates
 
 Copy the relevant table into the PRD and replace the placeholders.
-Choose the [shared category](#shared-categories) matching the ID block
-for each row, including acceptance criteria that cover multiple categories.
+Group functional requirements and file constraints into one numbered
+subsection per [shared category](#shared-categories), with constraints after
+the requirements they affect. The heading replaces a Category column. In NFR
+and AC tables, choose the category matching the ID block for each row,
+including acceptance criteria that cover multiple categories.
 Use the version number in the file constraint header.
 
 ```markdown
-| ID | Category | Feature | Requirement | Status |
-| --- | --- | --- | --- | --- |
-| FR-xxx | Category | Feature | What the owner can do | 🔵 Proposed |
+| ID | Feature | Requirement | Status |
+| --- | --- | --- | --- |
+| FR-xxx | Feature | What the owner can do | 🔵 Proposed |
 
-| ID | Category | Constraint | V1 rule | Status |
-| --- | --- | --- | --- | --- |
-| FC-xxx | Category | Property | Limit or rule | 🔵 Proposed |
+| ID | Constraint | V1 rule | Status |
+| --- | --- | --- | --- |
+| FC-xxx | Property | Limit or rule | 🔵 Proposed |
 
 | ID | Category | Quality | Release criteria | Status |
 | --- | --- | --- | --- | --- |
@@ -172,7 +175,8 @@ These proposed blocks carry no release commitments.
 ## Revision checklist
 
 - [ ] Each change belongs in this document and adds useful information.
-- [ ] Each FR, FC, NFR, and AC category matches its ID block.
+- [ ] Each FR and FC is in the subsection for its category. Each NFR and AC
+  category matches its ID block.
 - [ ] Terms, scope, statuses, and assumptions are consistent.
 - [ ] The PRD stays technology-independent and distinguishes open decisions.
 - [ ] In-scope requirements have testable outcomes and valid ID references.

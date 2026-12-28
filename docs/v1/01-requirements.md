@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Status | In Progress |
-| Revision | 0.79 |
+| Revision | 0.81 |
 | Owner | Kun Xie |
 | Last updated | 2026-12-28 |
 
@@ -92,71 +92,28 @@ private libraries. Neither capability has a scheduled release.
 **Proposed** entries are planned for V1. **Deferred** entries are outside
 V1. See the [status definitions and release rule](../README.md#requirement-status).
 
-### Folder navigation and feedback
+Each subsection lists its requirements, then any constraints. Apply the
+file constraints in 5.2 through 5.6 to the original file before encryption.
+Limits are inclusive. Lowering a limit preserves existing items and their
+accessibility. If an operation violates a constraint, explain the violation
+and leave the affected files and folders unchanged.
 
-The folder view shows the current path. The owner can navigate back
-to any parent folder, including the root. Empty folders
-offer upload and folder creation. Failed operations show what happened and
-what the owner can do next.
+### 5.1 Access control
 
-### File, folder, and access requirements
+| ID | Feature | Requirement | Status |
+| --- | --- | --- | --- |
+| FR-501 | Owner verification | V1 treats anyone granted access to Cloud Drive by the private network as the owner. No separate app sign-in is required. | 🔵 Proposed |
+| FR-502 | Direct file links | After [access checks](#511-direct-link-behavior), open the file preview under FR-301 or offer the original download under FR-302. Start a download only when the owner explicitly selects it. | 🔵 Proposed |
+| FR-503 | Invalid direct links | A successful rename or move invalidates previous links to the file or folder and, for a folder, all its descendants. Opening an invalid link shows the standard “404 Not Found” page without redirecting, prompting for a password, or revealing item details. | 🔵 Proposed |
+| FR-504 | Getting a link | Every file and folder has its own link. Opening an item shows its link in the browser’s address bar, and the item’s menu offers a copy option. For protected items, offer the copy option only while unlocked. Links never include file names, folder names, or paths, for standard or protected items. | 🔵 Proposed |
 
-| ID | Category | Feature | Requirement | Status |
-| --- | --- | --- | --- | --- |
-| FR-101 | Upload | Single file | Upload a single file into the current folder subject to the [file constraints](#file-constraints). | 🔵 Proposed |
-| FR-102 | Upload | Progress | Show progress and a clear completion or failure message. | 🔵 Proposed |
-| FR-103 | Upload | Batch upload | Select multiple files for upload and see each result separately. | ⚪ Deferred |
-| FR-104 | Upload | Resume | When the connection returns before expiration, automatically resume from the last completed part in the same open page. Offer manual retry if automatic recovery fails. Reloading or closing the page requires a fresh upload. | 🔵 Proposed |
-| FR-105 | Upload | Cancel | Let the owner cancel an active or resumable upload from any authorized tab, browser, or device. When an upload blocks a new one under FR-111, offer cancellation and require confirmation. Apply FR-108 while locked. Notify the original tab of remote cancellation immediately if connected or when it reconnects. | 🔵 Proposed |
-| FR-106 | Upload | Starting while locked | Allow standard and protected uploads into a standard folder while locked. To start an upload into a protected folder, unlock the session with the master password first. | 🔵 Proposed |
-| FR-107 | Upload | Lock during transfer | Manual or automatic locking leaves active uploads running while the page stays open. Previously authorized uploads can resume while locked under FR-104. Locking never changes the FC-101 deadline. | 🔵 Proposed |
-| FR-108 | Upload | Progress while locked | Keep progress visible. For protected uploads, show “Protected File” and the percentage. Hide filenames and destination paths, including in completion and error messages. Standard uploads keep their filenames. | 🔵 Proposed |
-| FR-109 | Upload | Destination path | Apply FR-410 to the destination path while an upload is active or resumable. For blocked folder changes, explain why the upload prevents the change and when to retry. Handle filename conflicts under FR-112. | 🔵 Proposed |
-| FR-110 | Upload | Name conflict | Reject uploads that conflict with an existing file or folder under FC-707. Show the message in FC-713. | 🔵 Proposed |
-| FR-111 | Upload | One upload at a time | While an upload is active or resumable, reject new uploads across all folders, tabs, browsers, and devices. Explain that the owner must finish or cancel the current upload. Do not queue new uploads. Allow the next upload as soon as the current one ends, without waiting for cleanup. A protection conversion (FR-623) counts as an upload under this rule, so neither can start while the other is active or resumable. | 🔵 Proposed |
-| FR-112 | Upload | Filename reservation | Reserve the destination filename while the upload is active or resumable. Across all tabs and devices, reject any creation, rename, or move that would claim that name in the same folder under FC-707. Show the conflict message in FC-713. On success, the completed file takes the name. Otherwise, release the name as soon as the upload ends, without waiting for cleanup. | 🔵 Proposed |
-| FR-113 | Upload | Cancellation outcome | Cancellation and completion cannot both succeed. Once canceled, an upload cannot accept more data, resume, or complete. If completion wins, report that the upload already finished and leave the file intact. A cancellation request applies only to the upload shown for confirmation. | 🔵 Proposed |
-| FR-201 | Download | Original file | Download the original file with its current name from the folder view. | 🔵 Proposed |
-| FR-202 | Download | Lock during transfer | A protected download started while unlocked continues through any lock covered by FR-615. Cloud Drive hides protected details throughout the locked session under FR-605. | 🔵 Proposed |
-| FR-203 | Download | Source path | Apply FR-410 to the source path. For blocked changes, show “This file is currently being downloaded. Wait for the download to finish or cancel it before making changes.” Allow authorized previews and additional downloads of the same file. | 🔵 Proposed |
-| FR-204 | Download | Restriction duration | Apply FR-203 when the first download starts. Keep it in effect across session locks until the last active download of that file completes, fails, or is canceled. Release it immediately afterward. | 🔵 Proposed |
-| FR-301 | Preview | Supported formats | Preview [supported formats](#v1-preview-support) within the limits in FC-301 using only the browser’s built-in viewers and playback controls. When the preview closes, return to the file’s current parent folder or the nearest accessible ancestor, including the root. | 🔵 Proposed |
-| FR-302 | Preview | Fallback | When a file cannot be previewed, display an appropriate message and offer to download the original file. For oversized files, identify the category and its current preview limit. | 🔵 Proposed |
-| FR-303 | Preview | Thumbnails | Show thumbnails for supported images and videos when browsing folders, subject to FR-605. Show a generic icon when a thumbnail is unavailable. Thumbnail generation failure must not prevent file upload. | ⚪ Deferred |
-| FR-304 | Preview | Additional details | Show details such as user-defined tags and descriptions when browsing folders or previewing files, subject to FR-605. | ⚪ Deferred |
-| FR-305 | Preview | Loss of access | As soon as the page learns that the file was deleted or became protected while the session is locked, stop playback, clear the preview, and close it under FR-301. Include changes inherited from a parent folder. For deletion, show “This file has been deleted and is no longer available.” For protection, hide the name and path and show “This file is now protected. Unlock to preview it again.” Offer Unlock and Dismiss. | 🔵 Proposed |
-| FR-306 | Preview | Continued access | Keep the preview open when protection is removed or added in an unlocked session. After a rename or move of the file or an ancestor, keep the preview open and update the name and path if the session still has access. Otherwise apply FR-305. | 🔵 Proposed |
-| FR-401 | File and folder management | Folder navigation | Create and browse folders at the root and inside other folders. | 🔵 Proposed |
-| FR-402 | File and folder management | Rename and move | Rename files and folders and move them between folders without changing file contents. | 🔵 Proposed |
-| FR-403 | File and folder management | Move validation | Prevent moving a folder into itself or a descendant. | 🔵 Proposed |
-| FR-404 | File and folder management | Permanent deletion | Selecting Delete opens a confirmation dialog warning that deletion cannot be undone. For a folder, the warning covers all files and subfolders at every level. Canceling or dismissing the dialog leaves everything unchanged. | 🔵 Proposed |
-| FR-405 | File and folder management | Protected deletion | If the selection or any descendant is protected, the current browser session must be unlocked at confirmation. If locked, prompt for the master password before showing the confirmation dialog. A failed or canceled unlock leaves the entire selection unchanged. | 🔵 Proposed |
-| FR-406 | File and folder management | Exclusive changes | Lock affected items across tabs, browsers, and devices when a rename, move, or protection change is submitted. For deletion, follow FR-409. Include descendants when the operation affects the whole folder tree. Reject conflicts immediately without queuing them. Explain which operation is blocking the change and when to refresh and retry. | 🔵 Proposed |
-| FR-407 | File and folder management | Modification lock lifecycle | Automatically renew the lock while the operation is active. Release it immediately on completion, failure, or cancellation. An expired lock cannot authorize further changes. Modification locks are independent of session locking and the transfer restrictions in FR-410. Browsing, previewing, and downloading do not acquire an exclusive modification lock. Protection conversions follow FR-628 instead. | 🔵 Proposed |
-| FR-408 | File and folder management | All-or-nothing deletion | After confirmation, permanently delete the selected item and all its descendants together. No device may see a partially deleted folder. If deletion fails, report the failure and leave the entire selection intact and unchanged. | 🔵 Proposed |
-| FR-409 | File and folder management | Deletion lock | After any required unlock, lock the selection and all descendants before opening the deletion dialog. Renew the lock while the dialog is open and through deletion. Block changes to the selection, including changes through an ancestor, uploads, folder creation, and moves into, out of, or within the folder tree. Canceling or dismissing the dialog releases the lock immediately. If the lock expires, discard the pending confirmation and require a new deletion request. | 🔵 Proposed |
-| FR-410 | File and folder management | Transfer path lock | Each upload or download locks the filename and every folder on its path across all tabs and devices. Reject attempts to rename, move, delete, or change protection on the file or any of those folders without interrupting the transfer. Unrelated items remain editable. Each folder stays locked until the last transfer using it releases its lock under FR-109 or FR-204. | 🔵 Proposed |
-| FR-411 | File and folder management | Outdated changes | Reject a rename, move, deletion, or protection change if the target was renamed, moved, or changed protection since the owner began the action. Ask the owner to refresh and retry. If the target was deleted, report that it no longer exists. Never apply the action to a replacement item. | 🔵 Proposed |
-| FR-501 | Access control | Owner verification | V1 treats anyone granted access to Cloud Drive by the private network as the owner. No separate app sign-in is required. | 🔵 Proposed |
-| FR-502 | Access control | Direct file links | After [access checks](#direct-link-behavior), open the file preview under FR-301 or offer the original download under FR-302. Start a download only when the owner explicitly selects it. | 🔵 Proposed |
-| FR-503 | Access control | Invalid direct links | A successful rename or move invalidates previous links to the file or folder and, for a folder, all its descendants. Opening an invalid link shows the standard “404 Not Found” page without redirecting, prompting for a password, or revealing item details. | 🔵 Proposed |
-| FR-901 | User experience | Default item ordering | List visible folders, locked folders, visible files, then locked files. Sort each visible group alphabetically by name, ignoring case and comparing numbers naturally. Keep each locked group in a stable order independent of hidden names. | 🔵 Proposed |
-| FR-902 | User experience | Customizable ordering | Let the owner choose the sort field and direction. | ⚪ Deferred |
-| FR-903 | User experience | Customizable grouping | Let the owner group files by attributes such as file type or user-defined tags. | ⚪ Deferred |
-| FR-904 | User experience | Folder view | Show only the name for each folder and the name and size for each file. Apply the protection indicators in FR-601 and locked labels in FR-605. | 🔵 Proposed |
-| FR-905 | User experience | Folder sizes | Calculate and display the total size of files in each folder and its subfolders. | ⚪ Deferred |
-| FR-906 | User experience | Automatic refresh | Every successful change to shared drive state triggers an automatic refresh of affected content in all connected Cloud Drive tabs, browsers, and devices. Apply each session’s access and lock rules. Update in place without interrupting ongoing transfers, losing scroll position or unrelated input, or resetting the inactivity timer. | 🔵 Proposed |
-| FR-907 | User experience | Missed updates | When a page reconnects or resumes after suspension, automatically refresh it to reflect all changes made while it was away. | 🔵 Proposed |
-| FR-1401 | Trash and recovery | Trash bin | A future version could replace permanent deletion in FR-404 and FR-408 with a trash bin. Allow restoration until automatic removal after a configurable retention period, defaulting to one month from deletion. | ⚪ Deferred |
-| FR-1601 | Backup and disaster recovery | Library backup and restore | Automatically back up files and metadata so the owner can restore the library after data loss or corruption, including folder structure and access to protected files. | ⚪ Deferred |
-
-### Direct link behavior
+#### 5.1.1 Direct link behavior
 
 Check network access first (FR-501). For authorized requests, handle
 invalid links under FR-503 before applying the tables below. The browser
 session determines whether protected items are unlocked (FR-605).
 
-#### File links
+##### File links
 
 | Network access to Cloud Drive | Browser session | Target file | Result |
 | --- | --- | --- | --- |
@@ -171,7 +128,7 @@ Until the owner unlocks, hide the protected file’s name, path, contents,
 and other metadata. After a successful unlock, apply the matching unlocked
 row above.
 
-#### Folder links
+##### Folder links
 
 | Network access to Cloud Drive | Browser session | Target folder | Result |
 | --- | --- | --- | --- |
@@ -185,11 +142,168 @@ A correct password unlocks all protected items in this browser session and
 opens the requested folder. An incorrect password leaves the prompt open.
 Cancel returns the owner to the drive root without unlocking.
 
-### Optional file and folder encryption
+### 5.2 File and folder management
+
+The folder view shows the current path. The owner can navigate back
+to any parent folder, including the root. Empty folders
+offer upload and folder creation. Failed operations show what happened and
+what the owner can do next.
+
+| ID | Feature | Requirement | Status |
+| --- | --- | --- | --- |
+| FR-401 | Folder navigation | Create and browse folders at the root and inside other folders. | 🔵 Proposed |
+| FR-402 | Rename and move | Rename files and folders and move them between folders without changing file contents. | 🔵 Proposed |
+| FR-403 | Move validation | Prevent moving a folder into itself or a descendant. | 🔵 Proposed |
+| FR-404 | Permanent deletion | Selecting Delete opens a confirmation dialog warning that deletion cannot be undone. For a folder, the warning covers all files and subfolders at every level. Canceling or dismissing the dialog leaves everything unchanged. | 🔵 Proposed |
+| FR-405 | Protected deletion | If the selection or any descendant is protected, the current browser session must be unlocked at confirmation. If locked, prompt for the master password before showing the confirmation dialog. A failed or canceled unlock leaves the entire selection unchanged. | 🔵 Proposed |
+| FR-406 | Exclusive changes | Lock affected items across tabs, browsers, and devices when a rename, move, or protection change is submitted. For deletion, follow FR-409. Include descendants when the operation affects the whole folder tree. Reject conflicts immediately without queuing them. Explain which operation is blocking the change and when to refresh and retry. | 🔵 Proposed |
+| FR-407 | Modification lock lifecycle | Automatically renew the lock while the operation is active. Release it immediately on completion, failure, or cancellation. An expired lock cannot authorize further changes. Modification locks are independent of session locking and the transfer restrictions in FR-410. Browsing, previewing, and downloading do not acquire an exclusive modification lock. Protection conversions follow FR-628 instead. | 🔵 Proposed |
+| FR-408 | All-or-nothing deletion | After confirmation, permanently delete the selected item and all its descendants together. No device may see a partially deleted folder. If deletion fails, report the failure and leave the entire selection intact and unchanged. | 🔵 Proposed |
+| FR-409 | Deletion lock | After any required unlock, lock the selection and all descendants before opening the deletion dialog. Renew the lock while the dialog is open and through deletion. Block changes to the selection, including changes through an ancestor, uploads, folder creation, and moves into, out of, or within the folder tree. Canceling or dismissing the dialog releases the lock immediately. If the lock expires, discard the pending confirmation and require a new deletion request. | 🔵 Proposed |
+| FR-410 | Transfer path lock | Each upload or download locks the filename and every folder on its path across all tabs and devices. Reject attempts to rename, move, delete, or change protection on the file or any of those folders without interrupting the transfer. Unrelated items remain editable. Each folder stays locked until the last transfer using it releases its lock under FR-109 or FR-204. | 🔵 Proposed |
+| FR-411 | Outdated changes | Reject a rename, move, deletion, or protection change if the target was renamed, moved, or changed protection since the owner began the action. Ask the owner to refresh and retry. If the target was deleted, report that it no longer exists. Never apply the action to a replacement item. | 🔵 Proposed |
+
+**Constraints**
+
+| ID | Constraint | V1 rule | Status |
+| --- | --- | --- | --- |
+| FC-401 | Modification lock timeout | A modification lock expires after a configurable interval since acquisition or the last successful renewal, whichever is later. V1 defaults to 60 seconds. This timeout does not apply to protection conversions (FR-628). | 🔵 Proposed |
+| FC-402 | Maximum folder depth | The configurable maximum defaults to 5 levels. The root is level 0. Each nested folder adds one level. Files do not add a level. | 🔵 Proposed |
+| FC-403 | Maximum relative path length | The configurable maximum defaults to 1,024 UTF-8 bytes. Count the original names from the root through the target file or folder, including one `/` between names and no leading or trailing separator. | 🔵 Proposed |
+
+Check FC-402 and FC-403 on creation, upload, rename, and move. Include
+all affected descendants.
+
+### 5.3 File properties and naming
+
+Measure each individual name including any extension and excluding the
+parent path.
+
+| ID | Constraint | V1 rule | Status |
+| --- | --- | --- | --- |
+| FC-701 | Minimum filename length | 1 character | 🔵 Proposed |
+| FC-702 | Maximum filename length | 255 bytes when encoded in UTF-8 | 🔵 Proposed |
+| FC-703 | Minimum file size | 0 bytes (empty files allowed) | 🔵 Proposed |
+| FC-704 | Maximum file size | The per-file limit is configurable. V1 defaults to 10 GiB (10,737,418,240 bytes). | 🔵 Proposed |
+| FC-705 | File types | Allow any file type for storage subject to the upload constraints and NFR-801 through NFR-805. Evaluate preview eligibility separately. | 🔵 Proposed |
+| FC-706 | Prohibited filenames | Reject filenames that violate the [cross-platform naming rules](#531-cross-platform-naming-rules). | 🔵 Proposed |
+| FC-707 | Duplicate filenames | Reject duplicate names among files and folders in the same parent folder. Use Unicode canonical normalization and ignore case only when comparing names. Preserve the exact name supplied at creation, upload, or the latest rename for storage, display, and download. Allow the same name in different folders. | 🔵 Proposed |
+| FC-708 | Hidden files | Accept hidden files, including dotfiles such as `.env`. | 🔵 Proposed |
+| FC-709 | Extensions | Accept files without extensions, such as `README`. | 🔵 Proposed |
+| FC-710 | Unicode support | Support international characters, including Chinese characters and emoji. | 🔵 Proposed |
+| FC-711 | Folder naming | Apply the same naming constraints to files and folders. | 🔵 Proposed |
+| FC-712 | Naming consistency | Apply naming constraints during creation, upload, rename, and move operations. | 🔵 Proposed |
+| FC-713 | Name conflict message | For uploads, folder creation, renames, and moves, use the same message for any existing or reserved name, whether standard or protected. Display “This name is unavailable in the destination folder. Choose another name and try again.” Reveal no details about the conflicting item or reservation. | 🔵 Proposed |
+
+#### 5.3.1 Cross-platform naming rules
+
+Reject a file or folder name if it meets any of these conditions.
+
+- It contains `<`, `>`, `:`, `"`, `/`, `\`, `|`, `?`, `*`, or a control character
+  (U+0000–U+001F or U+007F–U+009F).
+- It contains only whitespace or ends with a space or period. This includes
+  `.` and `..`. A leading period is allowed, as in `.env`.
+- The part before the first period, or the entire name if there is no period,
+  matches a reserved device name regardless of case. Reserved names are
+  `CON`, `PRN`, `AUX`, `NUL`, and `COM` or `LPT` followed by a single digit
+  from `1` to `9` or by `¹`, `²`, or `³`. This also rules out `nul.txt`
+  and `COM1.tar.gz`.
+
+### 5.4 Upload
+
+| ID | Feature | Requirement | Status |
+| --- | --- | --- | --- |
+| FR-101 | Single file | Upload a single file into the current folder subject to the [file constraints](#53-file-properties-and-naming). | 🔵 Proposed |
+| FR-102 | Progress | Show progress and a clear completion or failure message. | 🔵 Proposed |
+| FR-103 | Batch upload | Select multiple files for upload and see each result separately. | ⚪ Deferred |
+| FR-104 | Resume | When the connection returns before expiration, automatically resume from the last completed part in the same open page. Offer manual retry if automatic recovery fails. Reloading or closing the page requires a fresh upload. | 🔵 Proposed |
+| FR-105 | Cancel | Let the owner cancel an active or resumable upload from any authorized tab, browser, or device. When an upload blocks a new one under FR-111, offer cancellation and require confirmation. Apply FR-108 while locked. Notify the original tab of remote cancellation immediately if connected or when it reconnects. | 🔵 Proposed |
+| FR-106 | Starting while locked | Allow standard and protected uploads into a standard folder while locked. To start an upload into a protected folder, unlock the session with the master password first. | 🔵 Proposed |
+| FR-107 | Lock during transfer | Manual or automatic locking leaves active uploads running while the page stays open. Previously authorized uploads can resume while locked under FR-104. Locking never changes the FC-101 deadline. | 🔵 Proposed |
+| FR-108 | Progress while locked | Keep progress visible. For protected uploads, show “Protected File” and the percentage. Hide filenames and destination paths, including in completion and error messages. Standard uploads keep their filenames. | 🔵 Proposed |
+| FR-109 | Destination path | Apply FR-410 to the destination path while an upload is active or resumable. For blocked folder changes, explain why the upload prevents the change and when to retry. Handle filename conflicts under FR-112. | 🔵 Proposed |
+| FR-110 | Name conflict | Reject uploads that conflict with an existing file or folder under FC-707. Show the message in FC-713. | 🔵 Proposed |
+| FR-111 | One upload at a time | While an upload is active or resumable, reject new uploads across all folders, tabs, browsers, and devices. Explain that the owner must finish or cancel the current upload. Do not queue new uploads. Allow the next upload as soon as the current one ends, without waiting for cleanup. A protection conversion (FR-623) counts as an upload under this rule, so neither can start while the other is active or resumable. | 🔵 Proposed |
+| FR-112 | Filename reservation | Reserve the destination filename while the upload is active or resumable. Across all tabs and devices, reject any creation, rename, or move that would claim that name in the same folder under FC-707. Show the conflict message in FC-713. On success, the completed file takes the name. Otherwise, release the name as soon as the upload ends, without waiting for cleanup. | 🔵 Proposed |
+| FR-113 | Cancellation outcome | Cancellation and completion cannot both succeed. Once canceled, an upload cannot accept more data, resume, or complete. If completion wins, report that the upload already finished and leave the file intact. A cancellation request applies only to the upload shown for confirmation. | 🔵 Proposed |
+
+**Constraints**
+
+| ID | Constraint | V1 rule | Status |
+| --- | --- | --- | --- |
+| FC-101 | Resume timeout | The configurable resume window defaults to 30 minutes from interruption. Failed retries do not extend it. Once the window expires, the owner must restart from the beginning. The same window applies to protection conversions (FR-626). | 🔵 Proposed |
+| FC-102 | Cleanup policy | Automatically remove abandoned upload data after a configurable interval from upload initiation, defaulting to one day. Never clean up an active upload or one still eligible to resume under FC-101. If the interval has elapsed, wait until the upload is neither active nor resumable. Cleanup may occur asynchronously. Apply the same policy to partial encrypted copies from protection conversions, measured from the start of the conversion. | 🔵 Proposed |
+
+### 5.5 Preview
+
+| ID | Feature | Requirement | Status |
+| --- | --- | --- | --- |
+| FR-301 | Supported formats | Preview [supported formats](#551-supported-formats) within the limits in FC-301 using only the browser’s built-in viewers and playback controls. When the preview closes, return to the file’s current parent folder or the nearest accessible ancestor, including the root. | 🔵 Proposed |
+| FR-302 | Fallback | When a file cannot be previewed, display an appropriate message and offer to download the original file. For oversized files, identify the category and its current preview limit. | 🔵 Proposed |
+| FR-303 | Thumbnails | Show thumbnails for supported images and videos when browsing folders, subject to FR-605. Show a generic icon when a thumbnail is unavailable. Thumbnail generation failure must not prevent file upload. | ⚪ Deferred |
+| FR-304 | Additional details | Show details such as user-defined tags and descriptions when browsing folders or previewing files, subject to FR-605. | ⚪ Deferred |
+| FR-305 | Loss of access | As soon as the page learns that the file was deleted or became protected while the session is locked, stop playback, clear the preview, and close it under FR-301. Include changes inherited from a parent folder. For deletion, show “This file has been deleted and is no longer available.” For protection, hide the name and path and show “This file is now protected. Unlock to preview it again.” Offer Unlock and Dismiss. | 🔵 Proposed |
+| FR-306 | Continued access | Keep the preview open when protection is removed or added in an unlocked session. After a rename or move of the file or an ancestor, keep the preview open and update the name and path if the session still has access. Otherwise apply FR-305. | 🔵 Proposed |
+
+**Constraints**
+
+| ID | Constraint | V1 rule | Status |
+| --- | --- | --- | --- |
+| FC-301 | Maximum preview size | Configure a separate limit for each [preview category](#551-supported-formats). For both standard and protected files, disable preview if the original size before encryption exceeds the category limit. Use the same limits on every supported device. Preview limits do not affect uploads (FC-704) or downloads. | 🔵 Proposed |
+| FC-302 | Separate size limits | Allow preview and download size limits to differ between standard and protected files or by device. | ⚪ Deferred |
+
+#### 5.5.1 Supported formats
+
+| Category | Supported formats | Default maximum preview size (FC-301) |
+| --- | --- | ---: |
+| Images | JPEG, PNG, WebP, GIF | 50 MiB |
+| PDF | PDF | 50 MiB |
+| Plain text | `.txt` | 5 MiB |
+| Audio | MP3 | 100 MiB |
+| Video | MP4 with H.264 video and AAC audio | 500 MiB |
+
+All other formats are download-only, even if the browser can display them.
+Examples include HEIC, MOV, HEVC video, Office documents, and archives.
+Opening a protected preview or starting a protected download requires an unlocked session.
+If a native preview fails or cannot be safely isolated, follow FR-302 and NFR-804.
+
+### 5.6 Download
+
+| ID | Feature | Requirement | Status |
+| --- | --- | --- | --- |
+| FR-201 | Original file | Download the original file with its current name from the folder view. | 🔵 Proposed |
+| FR-202 | Lock during transfer | A protected download started while unlocked continues through any lock covered by FR-615. Cloud Drive hides protected details throughout the locked session under FR-605. | 🔵 Proposed |
+| FR-203 | Source path | Apply FR-410 to the source path. For blocked changes, show “This file is currently being downloaded. Wait for the download to finish or cancel it before making changes.” Allow authorized previews and additional downloads of the same file. | 🔵 Proposed |
+| FR-204 | Restriction duration | Apply FR-203 when the first download starts. Keep it in effect across session locks until the last active download of that file completes, fails, or is canceled. Release it immediately afterward. | 🔵 Proposed |
+
+**Constraints**
+
+| ID | Constraint | V1 rule | Status |
+| --- | --- | --- | --- |
+| FC-201 | Download size | Apply no separate download size limit. Every stored file, standard or protected, can be downloaded on every supported device. | 🔵 Proposed |
+
+### 5.7 Encryption
+
+#### 5.7.1 Protecting items
 
 All items are owner-only. **Standard** is the default outside protected
 folders. **Protected** adds client-side encryption. Protection belongs to each file or
 folder. Lock status belongs to the browser session.
+
+| ID | Feature | Requirement | Status |
+| --- | --- | --- | --- |
+| FR-601 | Selection | The owner can protect files before upload, folders at creation, and existing standard files or folders. Once the master password is set, the owner can add protection to existing standard items while locked without entering the password. The session stays locked. Show which items are protected. | 🔵 Proposed |
+| FR-602 | Inheritance | A protected folder automatically protects every file and subfolder inside it, at every level. This includes items added or moved in later. Moving in standard items follows FR-623. | 🔵 Proposed |
+| FR-603 | Moves | Files and folders stay protected when moved out of a protected folder. Everything inside a moved folder stays protected too. | 🔵 Proposed |
+| FR-604 | Removal | Removing protection makes only the selected file or folder standard. Existing contents stay protected. The owner must enter the master password and confirm, even when unlocked. Items inside a protected folder must stay protected. Removing protection from a file follows FR-629. | 🔵 Proposed |
+| FR-611 | Locked items | Block new changes to protected items while locked. Require an unlocked session to rename or move a protected item or any folder containing one, or to move any item into a protected folder. Protecting an existing standard item in place does not require unlocking (FR-601). If the session locks before the owner confirms one of these changes, require unlocking again. | 🔵 Proposed |
+| FR-620 | Atomic folder protection | Apply all changes required by FR-602 or FR-604 together when adding or removing folder protection. No device may see a partially applied change. If the operation fails, the folder and every descendant retain their original protection settings. | 🔵 Proposed |
+
+Protection applies from the time it succeeds. Warn before converting existing
+items that earlier copies may remain readable in backups or version history.
+For sensitive files, choose protection before the first upload.
+
+#### 5.7.2 Locking and unlocking
 
 Each browser session starts locked. All Cloud Drive tabs in the same browser
 profile on one device share a session. Other profiles, browsers, and devices
@@ -197,43 +311,22 @@ have independent sessions except when the master password changes (FR-614).
 Unlocking is separate from owner verification (FR-501) and leaves stored
 copies encrypted.
 
-| ID | Category | Feature | Requirement | Status |
-| --- | --- | --- | --- | --- |
-| FR-601 | Encryption | Selection | The owner can protect files before upload, folders at creation, and existing standard files or folders. Once the master password is set, the owner can add protection to existing standard items while locked without entering the password. The session stays locked. Show which items are protected. | 🔵 Proposed |
-| FR-602 | Encryption | Inheritance | A protected folder automatically protects every file and subfolder inside it, at every level. This includes items added or moved in later. Moving in standard items follows FR-623. | 🔵 Proposed |
-| FR-603 | Encryption | Moves | Files and folders stay protected when moved out of a protected folder. Everything inside a moved folder stays protected too. | 🔵 Proposed |
-| FR-604 | Encryption | Removal | Removing protection makes only the selected file or folder standard. Existing contents stay protected. The owner must enter the master password and confirm, even when unlocked. Items inside a protected folder must stay protected. Removing protection from a file follows FR-629. | 🔵 Proposed |
-| FR-605 | Encryption | Unlock and Access | The owner uses one master password to unlock all protected items. Locking stops protected playback and closes protected previews. Standard previews stay open and standard playback continues. While locked, show only “Locked File” or “Locked Folder” for each protected item. Hide names, sizes, timestamps, thumbnails, and all other item metadata. Upload progress follows FR-108. Block browsing protected folders and starting new protected downloads. Standard items remain accessible. | 🔵 Proposed |
-| FR-606 | Encryption | Session lock | Unlocking or selecting Lock in one tab affects every tab in the session. One click locks all protected items. Only [explicit owner interactions](#inactivity-timer) in Cloud Drive reset the shared five-minute inactivity timer across tabs. Apply the [browser session rules](#browser-session-behavior) when tabs open, refresh, or close and when the timer expires. Background operations and automatic retries do not count as owner activity. | 🔵 Proposed |
-| FR-607 | Encryption | Recovery key | Issue a new recovery key on successful setup, password change, reset, or key regeneration. Each new key immediately replaces the previous key. Show it once with the warnings in the [recovery key dialog](#recovery-key-dialog), only in the tab that requested it. After a password change or reset, show the dialog after locking all sessions under FR-614. | 🔵 Proposed |
-| FR-608 | Encryption | First use | Show the drive’s master password status as “Set” or “Not set” independently of session lock status. Allow standard use without setup. If unset, prompt for setup before creating a protected folder, uploading a protected file, or protecting an existing item. Canceling leaves the item unchanged and starts no upload. | 🔵 Proposed |
-| FR-609 | Encryption | Master password | Use the same form for setup, changes, and resets. Require the current recovery key to change or reset the password, even when unlocked. Enter the new password twice. Apply the [master password policy](#master-password-policy). Preserve access to existing protected items. | 🔵 Proposed |
-| FR-610 | Encryption | Regenerate recovery key | Allow regeneration without a cooldown. Require the current master password each time, even when unlocked. No existing recovery key is needed. Keep the password, protected items, and each session’s lock status unchanged. | 🔵 Proposed |
-| FR-611 | Encryption | Locked items | Block new changes to protected items while locked. Require an unlocked session to rename or move a protected item or any folder containing one, or to move any item into a protected folder. Protecting an existing standard item in place does not require unlocking (FR-601). If the session locks before the owner confirms one of these changes, require unlocking again. | 🔵 Proposed |
-| FR-612 | Encryption | Password assistance | Offer a strength meter and advanced password analysis. | ⚪ Deferred |
-| FR-613 | Encryption | Password history | Check new passwords against previously used passwords. | ⚪ Deferred |
-| FR-614 | Encryption | Lock all sessions | A successful master password change or reset automatically locks every browser session on every device, including the session that made the change. Each session must unlock separately with the new password. | 🔵 Proposed |
-| FR-615 | Encryption | Operations during lock | A manual lock or inactivity timeout never interrupts an authorized operation already underway. The same rule applies on every device when the master password changes or is reset. Uploads, downloads, and file or folder changes, including protection changes, continue without another password prompt. Authorization covers only the original operation. Keep protected details hidden under FR-605. Completion never unlocks the session. | 🔵 Proposed |
-| FR-616 | Encryption | Inactivity warning | Show a countdown in all tabs of the unlocked session before the inactivity timer expires. The warning interval is configurable and defaults to 20 seconds. “Stay Unlocked” resets the shared timer without a password. “Lock Now” locks the session immediately. The warning itself never extends the deadline. | 🔵 Proposed |
-| FR-617 | Encryption | Save recovery key | Let the owner copy the key to the clipboard and close the dialog with ✕ or “I have saved my recovery key”. Neither copying nor acknowledgment is required. Once closed, the dialog cannot show that key again. The owner can generate a replacement under FR-610. | 🔵 Proposed |
-| FR-618 | Encryption | Recovery key display timeout | Count down from a configurable duration, defaulting to 120 seconds from display. Close the dialog when the countdown ends, the session locks, or the key is replaced under FR-622, whichever comes first. Closing the dialog never invalidates the key or reverses the completed operation. | 🔵 Proposed |
-| FR-619 | Encryption | Recovery key export | Offer download and print controls for the recovery key. | ⚪ Deferred |
-| FR-620 | Encryption | Atomic folder protection | Apply all changes required by FR-602 or FR-604 together when adding or removing folder protection. No device may see a partially applied change. If the operation fails, the folder and every descendant retain their original protection settings. | 🔵 Proposed |
-| FR-621 | Encryption | Connectivity loss | Apply the [connectivity loss and recovery rules](#connectivity-loss-and-recovery) immediately on confirmed loss of access to Cloud Drive. If only live updates disconnect and the drive remains reachable, reconnect automatically without changing the session’s lock status or inactivity deadline. | 🔵 Proposed |
-| FR-622 | Encryption | Replaced recovery key | As soon as a tab learns that its displayed recovery key was replaced, close the old dialog and show the [replacement notification](#recovery-key-replacement-notification) without either key. Leave the clipboard unchanged. Never restore an invalidated dialog on reconnect or resume. | 🔵 Proposed |
-| FR-623 | Encryption | Protection conversion | Adding protection to existing standard items, or moving them into a protected folder, starts a protection conversion that encrypts them on the owner’s device. Before starting, show the number of files to convert and their total size, warn that the page must stay open, and ask for confirmation. Canceling leaves everything unchanged. | 🔵 Proposed |
-| FR-624 | Encryption | Conversion progress | Show the overall percentage by data size, the number of files completed out of the total, and a clear completion or failure message. While locked, keep progress visible but omit names and paths. Do not show the items as protected until the conversion succeeds. | 🔵 Proposed |
-| FR-625 | Encryption | Cancel conversion | Let the owner cancel an active or resumable conversion from any authorized tab, browser, or device after confirmation, including while locked. When a conversion blocks an upload or another conversion under FR-111, offer cancellation. Cancellation and completion cannot both succeed. If completion wins, report that the conversion already finished. A request applies only to the conversion shown for confirmation. | 🔵 Proposed |
-| FR-626 | Encryption | Interrupted conversion | When the connection returns within the FC-101 window, automatically resume in the same open page, even while locked, without repeating completed files. Offer manual retry if automatic recovery fails. Reloading or closing the page abandons the conversion, and the owner must start again. An abandoned conversion ends no later than the resume deadline. | 🔵 Proposed |
-| FR-627 | Encryption | Conversion outcome | Until the conversion succeeds, keep all items standard, readable, and in their original location. On success, apply protection and any move to everything at once and permanently remove the previous readable copies. If the conversion fails, is canceled, or is abandoned, leave all items unchanged. | 🔵 Proposed |
-| FR-628 | Encryption | Conversion restrictions | While a conversion is active or resumable, including while disconnected, block other changes and new downloads for the affected items and their descendants. Also block renaming, moving, deleting, or changing protection on any folder in the source or destination path. For a move, reserve the destination name under FR-112. Explain what is blocking the action. Allow browsing and previews. Release all restrictions as soon as the conversion ends, without waiting for cleanup. | 🔵 Proposed |
-| FR-629 | Encryption | Protection removal from a file | Treat removal as a protection conversion under FR-623 through FR-626 and FR-628, with one prompt combining the FR-604 and FR-623 confirmations. Keep the file protected until the conversion succeeds, then make it standard at once. If the conversion fails, is canceled, or is abandoned, the file stays protected and unchanged. Start removing partial readable copies as soon as the conversion ends, without waiting for the FC-102 interval. | 🔵 Proposed |
+| ID | Feature | Requirement | Status |
+| --- | --- | --- | --- |
+| FR-605 | Unlock and Access | The owner uses one master password to unlock all protected items. Locking stops protected playback and closes protected previews. Standard previews stay open and standard playback continues. While locked, show only “Locked File” or “Locked Folder” for each protected item. Hide names, sizes, timestamps, thumbnails, and all other item metadata. Upload progress follows FR-108. Block browsing protected folders and starting new protected downloads. Standard items remain accessible. | 🔵 Proposed |
+| FR-606 | Session lock | Unlocking or selecting Lock in one tab affects every tab in the session. One click locks all protected items. Only [explicit owner interactions](#inactivity-timer) in Cloud Drive reset the shared five-minute inactivity timer across tabs. Apply the [browser session rules](#browser-session-behavior) when tabs open, refresh, or close and when the timer expires. Background operations and automatic retries do not count as owner activity. | 🔵 Proposed |
+| FR-614 | Lock all sessions | A successful master password change or reset automatically locks every browser session on every device, including the session that made the change. Each session must unlock separately with the new password. | 🔵 Proposed |
+| FR-615 | Operations during lock | A manual lock or inactivity timeout never interrupts an authorized operation already underway. The same rule applies on every device when the master password changes or is reset. Uploads, downloads, and file or folder changes, including protection changes, continue without another password prompt. Authorization covers only the original operation. Keep protected details hidden under FR-605. Completion never unlocks the session. | 🔵 Proposed |
+| FR-616 | Inactivity warning | Show a countdown in all tabs of the unlocked session before the inactivity timer expires. The warning interval is configurable and defaults to 20 seconds. “Stay Unlocked” resets the shared timer without a password. “Lock Now” locks the session immediately. The warning itself never extends the deadline. | 🔵 Proposed |
+| FR-621 | Connectivity loss | Apply the [connectivity loss and recovery rules](#connectivity-loss-and-recovery) immediately on confirmed loss of access to Cloud Drive. If only live updates disconnect and the drive remains reachable, reconnect automatically without changing the session’s lock status or inactivity deadline. | 🔵 Proposed |
 
-Protection applies from the time it succeeds. Warn before converting existing
-items that earlier copies may remain readable in backups or version history.
-For sensitive files, choose protection before the first upload.
+**Constraints**
 
-### Browser session behavior
+| ID | Constraint | V1 rule | Status |
+| --- | --- | --- | --- |
+| FC-606 | Last tab grace period | After the last Cloud Drive tab in a session closes, wait for a configurable interval before locking, defaulting to 10 seconds. If a Cloud Drive tab opens or finishes refreshing in the same browser profile before the interval ends, keep the session unlocked. The grace period never extends the inactivity deadline. Selecting Lock always locks immediately. | 🔵 Proposed |
+
+##### Browser session behavior
 
 These rules apply within one browser profile on one device (FR-606).
 Unless otherwise stated, each example begins after the owner unlocks.
@@ -252,7 +345,7 @@ Only protected items require unlocking.
 | Close and reopen the browser | Apply the same grace period as closing the last tab. |
 | Leave all Cloud Drive tabs idle for five minutes | All tabs lock automatically. |
 
-### Connectivity loss and recovery
+##### Connectivity loss and recovery
 
 | Scenario | Expected behavior |
 | --- | --- |
@@ -266,7 +359,7 @@ Only protected items require unlocking.
 | The master password changed or was reset while offline | Require the new master password to unlock. |
 | The master password stayed the same while offline | Still require the current master password to unlock. |
 
-### Inactivity timer
+##### Inactivity timer
 
 | Activity | Reset inactivity timer? |
 | --- | --- |
@@ -280,7 +373,38 @@ Only protected items require unlocking.
 | Upload or download progress | No |
 | Clicking Stay Unlocked | Yes |
 
-### Recovery key dialog
+#### 5.7.3 Master password and recovery key
+
+| ID | Feature | Requirement | Status |
+| --- | --- | --- | --- |
+| FR-607 | Recovery key | Issue a new recovery key on successful setup, password change, reset, or key regeneration. Each new key immediately replaces the previous key. Show it once with the warnings in the [recovery key dialog](#recovery-key-dialog), only in the tab that requested it. After a password change or reset, show the dialog after locking all sessions under FR-614. | 🔵 Proposed |
+| FR-608 | First use | Show the drive’s master password status as “Set” or “Not set” independently of session lock status. Allow standard use without setup. If unset, prompt for setup before creating a protected folder, uploading a protected file, or protecting an existing item. Canceling leaves the item unchanged and starts no upload. | 🔵 Proposed |
+| FR-609 | Master password | Use the same form for setup, changes, and resets. Require the current recovery key to change or reset the password, even when unlocked. Enter the new password twice. Apply the [master password policy](#master-password-policy). Preserve access to existing protected items. | 🔵 Proposed |
+| FR-610 | Regenerate recovery key | Allow regeneration without a cooldown. Require the current master password each time, even when unlocked. No existing recovery key is needed. Keep the password, protected items, and each session’s lock status unchanged. | 🔵 Proposed |
+| FR-612 | Password assistance | Offer a strength meter and advanced password analysis. | ⚪ Deferred |
+| FR-613 | Password history | Check new passwords against previously used passwords. | ⚪ Deferred |
+| FR-617 | Save recovery key | Let the owner copy the key to the clipboard and close the dialog with ✕ or “I have saved my recovery key”. Neither copying nor acknowledgment is required. Once closed, the dialog cannot show that key again. The owner can generate a replacement under FR-610. | 🔵 Proposed |
+| FR-618 | Recovery key display timeout | Count down from a configurable duration, defaulting to 120 seconds from display. Close the dialog when the countdown ends, the session locks, or the key is replaced under FR-622, whichever comes first. Closing the dialog never invalidates the key or reverses the completed operation. | 🔵 Proposed |
+| FR-619 | Recovery key export | Offer download and print controls for the recovery key. | ⚪ Deferred |
+| FR-622 | Replaced recovery key | As soon as a tab learns that its displayed recovery key was replaced, close the old dialog and show the [replacement notification](#recovery-key-replacement-notification) without either key. Leave the clipboard unchanged. Never restore an invalidated dialog on reconnect or resume. | 🔵 Proposed |
+
+##### Master password policy
+
+The primary reference is [NIST SP 800-63B-4, section 3.1.1](https://pages.nist.gov/800-63-4/sp800-63b.html#passwords).
+Its guidance addresses centrally verified passwords. Cloud Drive adapts
+that guidance for local encryption without claiming NIST compliance.
+The 128-character maximum is a V1 choice. Encourage a unique, long
+passphrase or a password generated by a password manager.
+
+| ID | Constraint | V1 rule | Status |
+| --- | --- | --- | --- |
+| FC-601 | Password length | Accept 15–128 Unicode code points inclusive after NFC normalization. Reject overlong entries without truncating them. | 🔵 Proposed |
+| FC-602 | Password input | Allow printable Unicode characters and spaces. Preserve case and spaces. Require no mix of uppercase letters, lowercase letters, digits, or symbols. Allow paste and password managers. | 🔵 Proposed |
+| FC-603 | Weak passwords | Reject whole-password matches on a local blocklist covering common and compromised passwords, predictable sequences, repeated characters, and Cloud Drive-specific guesses. A matching substring alone does not disqualify a passphrase. | 🔵 Proposed |
+| FC-604 | Validation | Apply the same rules at setup, change, and reset. Require matching entries. Explain each rejection without displaying the password or changing the existing password or recovery key. | 🔵 Proposed |
+| FC-605 | Expiration | Never require a password change solely because of its age. | 🔵 Proposed |
+
+##### Recovery key dialog
 
 The example uses a placeholder key and the default countdown.
 
@@ -300,7 +424,7 @@ The example uses a placeholder key and the default countdown.
 >
 > [I have saved my recovery key]
 
-### Recovery key replacement notification
+##### Recovery key replacement notification
 
 > **Recovery key replaced**
 >
@@ -308,85 +432,36 @@ The example uses a placeholder key and the default countdown.
 >
 > [Dismiss]
 
-### Master password policy
+#### 5.7.4 Protection conversion
 
-The primary reference is [NIST SP 800-63B-4, section 3.1.1](https://pages.nist.gov/800-63-4/sp800-63b.html#passwords).
-Its guidance addresses centrally verified passwords. Cloud Drive adapts
-that guidance for local encryption without claiming NIST compliance.
-The 128-character maximum is a V1 choice. Encourage a unique, long
-passphrase or a password generated by a password manager.
+| ID | Feature | Requirement | Status |
+| --- | --- | --- | --- |
+| FR-623 | Protection conversion | Adding protection to existing standard items, or moving them into a protected folder, starts a protection conversion that encrypts them on the owner’s device. Before starting, show the number of files to convert and their total size, warn that the page must stay open, and ask for confirmation. Canceling leaves everything unchanged. | 🔵 Proposed |
+| FR-624 | Conversion progress | Show the overall percentage by data size, the number of files completed out of the total, and a clear completion or failure message. While locked, keep progress visible but omit names and paths. Do not show the items as protected until the conversion succeeds. | 🔵 Proposed |
+| FR-625 | Cancel conversion | Let the owner cancel an active or resumable conversion from any authorized tab, browser, or device after confirmation, including while locked. When a conversion blocks an upload or another conversion under FR-111, offer cancellation. Cancellation and completion cannot both succeed. If completion wins, report that the conversion already finished. A request applies only to the conversion shown for confirmation. | 🔵 Proposed |
+| FR-626 | Interrupted conversion | When the connection returns within the FC-101 window, automatically resume in the same open page, even while locked, without repeating completed files. Offer manual retry if automatic recovery fails. Reloading or closing the page abandons the conversion, and the owner must start again. An abandoned conversion ends no later than the resume deadline. | 🔵 Proposed |
+| FR-627 | Conversion outcome | Until the conversion succeeds, keep all items standard, readable, and in their original location. On success, apply protection and any move to everything at once and permanently remove the previous readable copies. If the conversion fails, is canceled, or is abandoned, leave all items unchanged. | 🔵 Proposed |
+| FR-628 | Conversion restrictions | While a conversion is active or resumable, including while disconnected, block other changes and new downloads for the affected items and their descendants. Also block renaming, moving, deleting, or changing protection on any folder in the source or destination path. For a move, reserve the destination name under FR-112. Explain what is blocking the action. Allow browsing and previews. Release all restrictions as soon as the conversion ends, without waiting for cleanup. | 🔵 Proposed |
+| FR-629 | Protection removal from a file | Treat removal as a protection conversion under FR-623 through FR-626 and FR-628, with one prompt combining the FR-604 and FR-623 confirmations. Keep the file protected until the conversion succeeds, then make it standard at once. If the conversion fails, is canceled, or is abandoned, the file stays protected and unchanged. Start removing partial readable copies as soon as the conversion ends, without waiting for the FC-102 interval. | 🔵 Proposed |
 
-| ID | Category | Constraint | V1 rule | Status |
-| --- | --- | --- | --- | --- |
-| FC-601 | Encryption | Password length | Accept 15–128 Unicode code points inclusive after NFC normalization. Reject overlong entries without truncating them. | 🔵 Proposed |
-| FC-602 | Encryption | Password input | Allow printable Unicode characters and spaces. Preserve case and spaces. Require no mix of uppercase letters, lowercase letters, digits, or symbols. Allow paste and password managers. | 🔵 Proposed |
-| FC-603 | Encryption | Weak passwords | Reject whole-password matches on a local blocklist covering common and compromised passwords, predictable sequences, repeated characters, and Cloud Drive-specific guesses. A matching substring alone does not disqualify a passphrase. | 🔵 Proposed |
-| FC-604 | Encryption | Validation | Apply the same rules at setup, change, and reset. Require matching entries. Explain each rejection without displaying the password or changing the existing password or recovery key. | 🔵 Proposed |
-| FC-605 | Encryption | Expiration | Never require a password change solely because of its age. | 🔵 Proposed |
-| FC-606 | Encryption | Last tab grace period | After the last Cloud Drive tab in a session closes, wait for a configurable interval before locking, defaulting to 10 seconds. If a Cloud Drive tab opens or finishes refreshing in the same browser profile before the interval ends, keep the session unlocked. The grace period never extends the inactivity deadline. Selecting Lock always locks immediately. | 🔵 Proposed |
+### 5.8 User experience
 
-### File constraints
+| ID | Feature | Requirement | Status |
+| --- | --- | --- | --- |
+| FR-901 | Default item ordering | List visible folders, locked folders, visible files, then locked files. Sort each visible group alphabetically by name, ignoring case and comparing numbers naturally. Keep each locked group in a stable order independent of hidden names. | 🔵 Proposed |
+| FR-902 | Customizable ordering | Let the owner choose the sort field and direction. | ⚪ Deferred |
+| FR-903 | Customizable grouping | Let the owner group files by attributes such as file type or user-defined tags. | ⚪ Deferred |
+| FR-904 | Folder view | Show only the name for each folder and the name and size for each file. Apply the protection indicators in FR-601 and locked labels in FR-605. | 🔵 Proposed |
+| FR-905 | Folder sizes | Calculate and display the total size of files in each folder and its subfolders. | ⚪ Deferred |
+| FR-906 | Automatic refresh | Every successful change to shared drive state triggers an automatic refresh of affected content in all connected Cloud Drive tabs, browsers, and devices. Apply each session’s access and lock rules. Update in place without interrupting ongoing transfers, losing scroll position or unrelated input, or resetting the inactivity timer. | 🔵 Proposed |
+| FR-907 | Missed updates | When a page reconnects or resumes after suspension, automatically refresh it to reflect all changes made while it was away. | 🔵 Proposed |
 
-Apply these rules to the original file before encryption. Limits are inclusive.
-Measure each individual name including any extension and excluding the parent path.
-Check FC-402 and FC-403 on creation, upload, rename, and move. Include
-all affected descendants. Lowering a limit preserves existing items and
-their accessibility.
-If an operation violates a constraint, explain the violation and leave the
-affected files and folders unchanged.
+### 5.9 Future capabilities
 
-| ID | Category | Constraint | V1 rule | Status |
-| --- | --- | --- | --- | --- |
-| FC-101 | Upload | Resume timeout | The configurable resume window defaults to 30 minutes from interruption. Failed retries do not extend it. Once the window expires, the owner must restart from the beginning. The same window applies to protection conversions (FR-626). | 🔵 Proposed |
-| FC-102 | Upload | Cleanup policy | Automatically remove abandoned upload data after a configurable interval from upload initiation, defaulting to one day. Never clean up an active upload or one still eligible to resume under FC-101. If the interval has elapsed, wait until the upload is neither active nor resumable. Cleanup may occur asynchronously. Apply the same policy to partial encrypted copies from protection conversions, measured from the start of the conversion. | 🔵 Proposed |
-| FC-201 | Download | Download size | Apply no separate download size limit. Every stored file, standard or protected, can be downloaded on every supported device. | 🔵 Proposed |
-| FC-301 | Preview | Maximum preview size | Configure a separate limit for each [preview category](#v1-preview-support). For both standard and protected files, disable preview if the original size before encryption exceeds the category limit. Use the same limits on every supported device. Preview limits do not affect uploads (FC-704) or downloads. | 🔵 Proposed |
-| FC-302 | Preview | Separate size limits | Allow preview and download size limits to differ between standard and protected files or by device. | ⚪ Deferred |
-| FC-401 | File and folder management | Modification lock timeout | A modification lock expires after a configurable interval since acquisition or the last successful renewal, whichever is later. V1 defaults to 60 seconds. This timeout does not apply to protection conversions (FR-628). | 🔵 Proposed |
-| FC-402 | File and folder management | Maximum folder depth | The configurable maximum defaults to 5 levels. The root is level 0. Each nested folder adds one level. Files do not add a level. | 🔵 Proposed |
-| FC-403 | File and folder management | Maximum relative path length | The configurable maximum defaults to 1,024 UTF-8 bytes. Count the original names from the root through the target file or folder, including one `/` between names and no leading or trailing separator. | 🔵 Proposed |
-| FC-701 | File properties and naming | Minimum filename length | 1 character | 🔵 Proposed |
-| FC-702 | File properties and naming | Maximum filename length | 255 bytes when encoded in UTF-8 | 🔵 Proposed |
-| FC-703 | File properties and naming | Minimum file size | 0 bytes (empty files allowed) | 🔵 Proposed |
-| FC-704 | File properties and naming | Maximum file size | The per-file limit is configurable. V1 defaults to 10 GiB (10,737,418,240 bytes). | 🔵 Proposed |
-| FC-705 | File properties and naming | File types | Allow any file type for storage subject to the upload constraints and NFR-801 through NFR-805. Evaluate preview eligibility separately. | 🔵 Proposed |
-| FC-706 | File properties and naming | Prohibited filenames | Reject filenames that violate the [cross-platform naming rules](#cross-platform-naming-rules). | 🔵 Proposed |
-| FC-707 | File properties and naming | Duplicate filenames | Reject duplicate names among files and folders in the same parent folder. Use Unicode canonical normalization and ignore case only when comparing names. Preserve the exact name supplied at creation, upload, or the latest rename for storage, display, and download. Allow the same name in different folders. | 🔵 Proposed |
-| FC-708 | File properties and naming | Hidden files | Accept hidden files, including dotfiles such as `.env`. | 🔵 Proposed |
-| FC-709 | File properties and naming | Extensions | Accept files without extensions, such as `README`. | 🔵 Proposed |
-| FC-710 | File properties and naming | Unicode support | Support international characters, including Chinese characters and emoji. | 🔵 Proposed |
-| FC-711 | File properties and naming | Folder naming | Apply the same naming constraints to files and folders. | 🔵 Proposed |
-| FC-712 | File properties and naming | Naming consistency | Apply naming constraints during creation, upload, rename, and move operations. | 🔵 Proposed |
-| FC-713 | File properties and naming | Name conflict message | For uploads, folder creation, renames, and moves, use the same message for any existing or reserved name, whether standard or protected. Display “This name is unavailable in the destination folder. Choose another name and try again.” Reveal no details about the conflicting item or reservation. | 🔵 Proposed |
-
-#### Cross-platform naming rules
-
-Reject a file or folder name if it meets any of these conditions.
-
-- It contains `<`, `>`, `:`, `"`, `/`, `\`, `|`, `?`, `*`, or a control character
-  (U+0000–U+001F or U+007F–U+009F).
-- It contains only whitespace or ends with a space or period. This includes
-  `.` and `..`. A leading period is allowed, as in `.env`.
-- The part before the first period, or the entire name if there is no period,
-  matches a reserved device name regardless of case. Reserved names are
-  `CON`, `PRN`, `AUX`, `NUL`, and `COM` or `LPT` followed by a single digit
-  from `1` to `9` or by `¹`, `²`, or `³`. This also rules out `nul.txt`
-  and `COM1.tar.gz`.
-
-### V1 preview support
-
-| Category | Supported formats | Default maximum preview size (FC-301) |
-| --- | --- | ---: |
-| Images | JPEG, PNG, WebP, GIF | 50 MiB |
-| PDF | PDF | 50 MiB |
-| Plain text | `.txt` | 5 MiB |
-| Audio | MP3 | 100 MiB |
-| Video | MP4 with H.264 video and AAC audio | 500 MiB |
-
-All other formats are download-only, even if the browser can display them.
-Examples include HEIC, MOV, HEVC video, Office documents, and archives.
-Opening a protected preview or starting a protected download requires an unlocked session.
-If a native preview fails or cannot be safely isolated, follow FR-302 and NFR-804.
+| ID | Feature | Requirement | Status |
+| --- | --- | --- | --- |
+| FR-1401 | Trash bin | A future version could replace permanent deletion in FR-404 and FR-408 with a trash bin. Allow restoration until automatic removal after a configurable retention period, defaulting to one month from deletion. | ⚪ Deferred |
+| FR-1601 | Library backup and restore | Automatically back up files and metadata so the owner can restore the library after data loss or corruption, including folder structure and access to protected files. | ⚪ Deferred |
 
 ## 6. Non-Functional Requirements
 
@@ -395,7 +470,7 @@ If a native preview fails or cannot be safely isolated, follow FR-302 and NFR-80
 | NFR-101 | Upload | Reliability | Only completed uploads appear as files in the drive. Retrying cannot silently overwrite an existing file. Remove incomplete data according to FC-102. | 🔵 Proposed |
 | NFR-201 | Download | Data integrity | Downloaded file contents must be byte-for-byte identical to the uploaded original, regardless of renaming, moving, encryption, or decryption. | 🔵 Proposed |
 | NFR-202 | Download | Portability | Original files remain retrievable in their uploaded formats without conversion. | 🔵 Proposed |
-| NFR-501 | Access control | Privacy | Opening a file or folder through a [direct link](#direct-link-behavior) must follow the same access and protection rules as browsing the drive. A link alone must never grant access or reveal protected information. | 🔵 Proposed |
+| NFR-501 | Access control | Privacy | Opening a file or folder through a [direct link](#511-direct-link-behavior) must follow the same access and protection rules as browsing the drive. A link alone must never grant access or reveal protected information. | 🔵 Proposed |
 | NFR-601 | Encryption | Confidentiality | Encrypt protected file contents and file and folder names on the owner’s device before transmission. For existing standard items, apply this rule to the protected replacement. Send readable contents or names of a protected item only to complete a removal the owner confirmed under FR-604. Keep the master password, recovery key, and usable decryption keys off the service and storage provider. | 🔵 Proposed |
 | NFR-602 | Encryption | Local preview | Decrypt and validate protected previews on the owner’s device. Never persist readable protected previews or thumbnails in browser storage or send them to the service. | 🔵 Proposed |
 | NFR-603 | Encryption | Failure handling | If a protected upload or a change to protection fails, report the failure and preserve existing originals. Never fall back to a standard upload. | 🔵 Proposed |
@@ -403,7 +478,7 @@ If a native preview fails or cannot be safely isolated, follow FR-302 and NFR-80
 | NFR-605 | Encryption | Name conflict privacy | Detect name conflicts with protected items even while locked, without giving the service readable protected names. Someone with only a copy of the stored library data must not be able to read a protected name or confirm a guess. | 🔵 Proposed |
 | NFR-801 | File safety | Untrusted uploads | Treat every upload as untrusted, including owner uploads. Keep archives intact and never label files as malware-free based on upload or preview success. | 🔵 Proposed |
 | NFR-802 | File safety | Execution prevention | Neither the service nor the browser interface may run uploaded programs, scripts, macros, or embedded active content. | 🔵 Proposed |
-| NFR-803 | File safety | Preview isolation | Preview only validated formats on the [preview list](#v1-preview-support). Isolate previews so file content cannot read other files, access the owner’s session, or modify the library. | 🔵 Proposed |
+| NFR-803 | File safety | Preview isolation | Preview only validated formats on the [preview list](#551-supported-formats). Isolate previews so file content cannot read other files, access the owner’s session, or modify the library. | 🔵 Proposed |
 | NFR-804 | File safety | Download safety | If preview is unsupported, fails, or cannot be isolated, offer the original as a download attachment without displaying it inline. | 🔵 Proposed |
 | NFR-805 | File safety | Content validation | Check file contents before preview. A filename extension and a client-supplied content type are insufficient. If the format is uncertain or inconsistent, disable preview. | 🔵 Proposed |
 | NFR-901 | User experience | Responsive layout | Upload, download, preview, folder, and protection controls fit the browser width on all supported platforms. On iPhone and iPad, all controls work by touch without horizontal page scrolling. | 🔵 Proposed |
@@ -456,7 +531,7 @@ unauthorized reads. Record sample sizes, platforms, browser versions, and result
 | AC-207 | Download | A standard file and a protected file are each exactly at the default FC-704 limit | On each NFR-902 combination, unlock and download both files | Both downloads succeed and match the original bytes. | FC-201, FR-201, NFR-201, NFR-902 | 🔵 Proposed |
 | AC-301 | Preview | A supported photo is in Trips / May | The owner opens and closes its preview | The photo displays and the owner returns to Trips / May | FR-301 | 🔵 Proposed |
 | AC-302 | Preview | A ZIP archive is in the current folder | The owner requests a preview | The app explains that preview is unavailable and offers a working download | FR-302, NFR-202 | 🔵 Proposed |
-| AC-303 | Preview | Each [supported format](#v1-preview-support) has a valid standard sample within the preview limit and a protected copy | On each NFR-902 combination, open the standard samples, unlock, and open the protected copies | Each image and document displays and each video and audio sample plays using native browser controls. | FR-301, FR-605, NFR-902 | 🔵 Proposed |
+| AC-303 | Preview | Each [supported format](#551-supported-formats) has a valid standard sample within the preview limit and a protected copy | On each NFR-902 combination, open the standard samples, unlock, and open the protected copies | Each image and document displays and each video and audio sample plays using native browser controls. | FR-301, FR-605, NFR-902 | 🔵 Proposed |
 | AC-304 | Preview | Test files include an unlisted format, an MP4 with HEVC video, and a listed file whose native preview fails | On each NFR-902 combination, try to preview and download each file, then repeat with unlocked protected copies | The app reports preview unavailability and offers each original as an unchanged download attachment. | FR-302, FR-605, NFR-804, NFR-902 | 🔵 Proposed |
 | AC-305 | Preview | Each category has valid samples exactly at its default preview limit and one byte above it | Upload standard and protected copies. On each NFR-902 combination, unlock and request each preview. | All uploads succeed. Files at the limit preview. Larger files show the category and limit with a working download of the unchanged original. | FR-101, FR-301, FR-302, FC-301, FR-605, NFR-201, NFR-902 | 🔵 Proposed |
 | AC-306 | Preview | Each category has a previewable file at its default limit | Lower one category’s limit at a time, request all previews again, then restore the default | Only the affected category’s sample loses its preview. The message shows the custom limit. Restoring the default restores the preview. The upload limit stays unchanged throughout. | FC-301, FC-704, FR-302 | 🔵 Proposed |
@@ -489,6 +564,7 @@ unauthorized reads. Record sample sizes, platforms, browser versions, and result
 | AC-505 | Access control | An authorized device has a locked session | In separate trials, open a protected JPEG link and a protected ZIP link. Enter an incorrect password, then the correct one. | Until unlock, only “Locked File” and the password prompt appear. After unlock, the JPEG opens in preview and the ZIP offers a download. Neither link starts a download automatically. | FR-502, FR-605, NFR-501 | 🔵 Proposed |
 | AC-506 | Access control | The owner has saved links to standard and protected files and folders | Rename or move each item, then open its old and current links in locked and unlocked sessions on an authorized device | Each old link shows “404 Not Found” without a redirect, password prompt, or item details. Current links follow the normal access and preview rules. | FR-402, FR-502, FR-503, FR-605, NFR-501 | 🔵 Proposed |
 | AC-507 | Access control | The owner has saved links to a folder, a nested subfolder, and a file inside it | Rename or move the parent folder, then recreate the original path with new items and open the saved links | All three saved links still show “404 Not Found”. None opens a replacement item. | FR-402, FR-503 | 🔵 Proposed |
+| AC-508 | Access control | An unlocked session shows a standard folder, a standard file inside it, a protected folder, and a protected file | Open each item and compare its address bar link with the copied link. Protect the standard file, then open the link saved before protection. Lock the session and check the menus of the protected items. | Both links open the same item. No link contains a file name, folder name, or path. The earlier link still opens the newly protected file while unlocked. While locked, protected items offer no copy option. | FR-504, NFR-501 | 🔵 Proposed |
 | AC-601 | Encryption | The owner selects protection for one of two photos before upload | They upload both, lock protected items, try to preview and download both photos, and enter a wrong password when prompted | The standard photo remains accessible. The protected photo appears as “Locked File” without its name or thumbnail. Both preview and download are blocked. | FR-601, FR-605 | 🔵 Proposed |
 | AC-602 | Encryption | An existing folder contains nested files | The owner protects it, creates a subfolder, uploads a file there, and moves another folder into it | A warning precedes conversion. All existing, new, and moved descendants are protected. | FR-601, FR-602 | 🔵 Proposed |
 | AC-603 | Encryption | A file and a nested folder inherit protection | The owner tries to remove it in place, then moves both to the root | Removal is blocked. Both items and all descendants remain protected after the move. | FR-603, FR-604 | 🔵 Proposed |
