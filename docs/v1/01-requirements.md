@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Status | In Progress |
-| Revision | 0.95 |
+| Revision | 0.96 |
 | Owner | Kun Xie |
 | Last updated | 2026-12-28 |
 
@@ -491,7 +491,7 @@ If a native preview fails or cannot be safely isolated, follow FR-5.1.2 and NFR-
 
 | ID | Feature | Requirement | &numsp;&numsp;Status&numsp;&numsp; |
 | --- | --- | --- | --- |
-| FR-5.5.1 | Loss of access | As soon as the page learns that the file was deleted or became protected while the session is locked, stop playback, clear the preview, and close it under FR-5.1.1. Include changes inherited from a parent folder. For deletion, show “This file has been deleted and is no longer available.” For protection, hide the name and path and show “This file is now protected. Unlock to preview it again.” Offer Unlock and Dismiss. | ![Proposed][proposed] |
+| FR-5.5.1 | Loss of access | As soon as the page learns that the file was deleted or became protected while the session is locked, stop playback, clear the preview, and close it under FR-5.1.1. Include changes inherited from a parent folder. For deletion, show **“This file has been deleted and is no longer available.”** For protection, hide the name and path and show **“This file is now protected. Unlock to preview it again.”** Offer Unlock and Dismiss. | ![Proposed][proposed] |
 | FR-5.5.2 | Continued access | Keep the preview open when protection is removed or added in an unlocked session. After a rename or move of the file or an ancestor, keep the preview open and update the name and path if the session still has access. Otherwise apply FR-5.5.1. | ![Proposed][proposed] |
 
 #### 5.5.6 Optimized previews
