@@ -68,15 +68,16 @@ Use the following eight sections in order.
 ### Requirement status
 
 Use one Status column for every FR, FC, NFR, and AC. Each entry has its
-own status for the version being documented.
+own status for the version being documented. Include the colored
+marker with the status name.
 
 | Status | Meaning |
 | --- | --- |
-| Proposed | Planned for this release and awaiting implementation. |
-| Deferred | Outside this release, available for later consideration. |
-| Implemented | The behavior is built or the acceptance test is ready to run. Verification is pending. |
-| Verified | The acceptance test passed or all in-scope tests covering the requirement passed for this version. |
-| Retired | Previously supported behavior or a test has been discontinued or replaced. |
+| 🔵 Proposed | Planned for this release and awaiting implementation. |
+| ⚪ Deferred | Outside this release, available for later consideration. |
+| 🟡 Implemented | The behavior is built or the acceptance test is ready to run. Verification is pending. |
+| 🟢 Verified | The acceptance test passed or all in-scope tests covering the requirement passed for this version. |
+| 🔴 Retired | Previously supported behavior or a test has been discontinued or replaced. |
 
 A release is complete when every in-scope requirement and acceptance
 criterion is **Verified**. Each in-scope FR, FC, and NFR needs at least
@@ -93,19 +94,19 @@ Use the version number in the file constraint header.
 ```markdown
 | ID | Category | Feature | Requirement | Status |
 | --- | --- | --- | --- | --- |
-| FR-xxx | Category | Feature | What the owner can do | Proposed |
+| FR-xxx | Category | Feature | What the owner can do | 🔵 Proposed |
 
 | ID | Category | Constraint | V1 rule | Status |
 | --- | --- | --- | --- | --- |
-| FC-xxx | Category | Property | Limit or rule | Proposed |
+| FC-xxx | Category | Property | Limit or rule | 🔵 Proposed |
 
 | ID | Category | Quality | Release criteria | Status |
 | --- | --- | --- | --- | --- |
-| NFR-xxx | Category | Quality | Observable outcome | Proposed |
+| NFR-xxx | Category | Quality | Observable outcome | 🔵 Proposed |
 
 | ID | Category | Given | When | Then | Covers | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| AC-xxx | Category | Starting state | Action | Expected result | FR-xxx | Proposed |
+| AC-xxx | Category | Starting state | Action | Expected result | FR-xxx | 🔵 Proposed |
 ```
 
 #### Planning the next version
