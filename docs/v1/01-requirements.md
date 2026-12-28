@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Status | In Progress |
-| Revision | 0.94 |
+| Revision | 0.95 |
 | Owner | Kun Xie |
 | Last updated | 2026-12-28 |
 
@@ -442,7 +442,7 @@ This is a summary. The requirements below have the full rules.
 
 | ID | Feature | Requirement | &numsp;&numsp;Status&numsp;&numsp; |
 | --- | --- | --- | --- |
-| FR-5.1.1 | Supported formats | Preview [supported formats](#supported-formats) within the limits in FC-5.2.1 using only the browser’s built-in viewers and playback controls. When the preview closes, return to the file’s current parent folder or the nearest accessible ancestor, including the root. | ![Proposed][proposed] |
+| FR-5.1.1 | Supported formats | Preview [supported formats](#supported-formats) by opening the original file, within the limits in FC-5.2.1 and using only the browser’s built-in viewers and playback controls. When the preview closes, return to the file’s current parent folder or the nearest accessible ancestor, including the root. | ![Proposed][proposed] |
 | FR-5.1.2 | Fallback | When a file cannot be previewed, show the matching [fallback message](#preview-fallback-messages) with a **Download** button for the original file. | ![Proposed][proposed] |
 
 ##### Supported formats
@@ -493,6 +493,13 @@ If a native preview fails or cannot be safely isolated, follow FR-5.1.2 and NFR-
 | --- | --- | --- | --- |
 | FR-5.5.1 | Loss of access | As soon as the page learns that the file was deleted or became protected while the session is locked, stop playback, clear the preview, and close it under FR-5.1.1. Include changes inherited from a parent folder. For deletion, show “This file has been deleted and is no longer available.” For protection, hide the name and path and show “This file is now protected. Unlock to preview it again.” Offer Unlock and Dismiss. | ![Proposed][proposed] |
 | FR-5.5.2 | Continued access | Keep the preview open when protection is removed or added in an unlocked session. After a rename or move of the file or an ancestor, keep the preview open and update the name and path if the session still has access. Otherwise apply FR-5.5.1. | ![Proposed][proposed] |
+
+#### 5.5.6 Optimized previews
+
+| ID | Feature | Requirement | &numsp;&numsp;Status&numsp;&numsp; |
+| --- | --- | --- | --- |
+| FR-5.6.1 | Smaller preview copies | Store a smaller copy of a file for preview so files above the FC-5.2.1 limits can be previewed. Downloads still provide the original file. | ![Deferred][deferred] |
+| FR-5.6.2 | Video resolution options | Let the owner choose from several resolutions when playing a video. | ![Deferred][deferred] |
 
 ### 5.6 Download
 

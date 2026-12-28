@@ -160,7 +160,7 @@ they are not a pair. The Covers column shows what each AC verifies.
 | 2 | File and folder management | 2.1 Folders and navigation, 2.2 Rename and move, 2.3 Deletion, 2.4 Locks and concurrency |
 | 3 | File properties and naming | 3.1 Names, 3.2 Size, 3.3 File types |
 | 4 | Upload | 4.1 Single upload, 4.2 Batch upload, 4.3 Resume and cleanup, 4.4 Cancel, 4.5 Concurrency, 4.6 Uploads during session lock |
-| 5 | Preview | 5.1 Formats and fallback, 5.2 Size limits, 5.3 Thumbnails, 5.4 Additional details, 5.5 Changes while open |
+| 5 | Preview | 5.1 Formats and fallback, 5.2 Size limits, 5.3 Thumbnails, 5.4 Additional details, 5.5 Changes while open, 5.6 Optimized previews |
 | 6 | Download | 6.1 Original files, 6.2 Concurrency, 6.3 Downloads during session lock |
 | 7 | Encryption | 7.1 Protecting items, 7.2 Session lock, 7.3 Master password, 7.4 Recovery key, 7.5 Protection conversion |
 | 8 | User experience | 8.1 Folder view, 8.2 Sorting and grouping, 8.3 Live updates, 8.4 Responsive layout, 8.5 Browser support |
