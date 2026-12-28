@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Status | In Progress |
-| Revision | 0.96 |
+| Revision | 0.97 |
 | Owner | Kun Xie |
 | Last updated | 2026-12-28 |
 
@@ -519,9 +519,9 @@ If a native preview fails or cannot be safely isolated, follow FR-5.1.2 and NFR-
 
 | ID | Feature | Requirement | &numsp;&numsp;Status&numsp;&numsp; |
 | --- | --- | --- | --- |
-| FR-6.2.1 | Shared lock on source | Place the FR-2.4.4 shared lock on the source path. For blocked changes, show “This file is currently being downloaded. Wait for the download to finish or cancel it before making changes.” Allow authorized previews and additional downloads of the same file. | ![Proposed][proposed] |
+| FR-6.2.1 | Shared lock on source | Place the FR-2.4.4 shared lock on the source path. For blocked changes, show **“This file is currently being downloaded. Wait for the download to finish or cancel it before making changes.”** Allow authorized previews and additional downloads of the same file. | ![Proposed][proposed] |
 | FR-6.2.2 | Shared lock duration | Place the FR-6.2.1 shared lock when the first download starts. Keep it through any session lock until the last active download of that file completes, fails, or is canceled. Release it immediately afterward. | ![Proposed][proposed] |
-| FR-6.2.3 | Download during a change | Do not start a download while the file is under an exclusive lock (FR-2.4.1, FR-2.4.3, FR-7.5.6), including one placed through a parent folder. Show a prompt that names the operation, such as “This file can’t be downloaded because it is being renamed. Try again later.” Do not queue the download or start it automatically. Allow it as soon as the exclusive lock is released, whether the operation succeeded, failed, or was canceled, or when its lease expires. If the file was deleted, report that it no longer exists. | ![Proposed][proposed] |
+| FR-6.2.3 | Download during a change | Do not start a download while the file is under an exclusive lock (FR-2.4.1, FR-2.4.3, FR-7.5.6), including one placed through a parent folder. Show a prompt that names the operation, such as **“This file can’t be downloaded because it is being renamed. Try again later.”** Do not queue the download or start it automatically. Allow it as soon as the exclusive lock is released, whether the operation succeeded, failed, or was canceled, or when its lease expires. If the file was deleted, report that it no longer exists. | ![Proposed][proposed] |
 
 #### 5.6.3 Downloads during session lock
 
