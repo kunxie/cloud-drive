@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Status | In Progress |
-| Revision | 0.93 |
+| Revision | 0.94 |
 | Owner | Kun Xie |
 | Last updated | 2026-12-28 |
 
@@ -443,7 +443,7 @@ This is a summary. The requirements below have the full rules.
 | ID | Feature | Requirement | &numsp;&numsp;Status&numsp;&numsp; |
 | --- | --- | --- | --- |
 | FR-5.1.1 | Supported formats | Preview [supported formats](#supported-formats) within the limits in FC-5.2.1 using only the browser’s built-in viewers and playback controls. When the preview closes, return to the file’s current parent folder or the nearest accessible ancestor, including the root. | ![Proposed][proposed] |
-| FR-5.1.2 | Fallback | When a file cannot be previewed, display an appropriate message and offer to download the original file. For oversized files, identify the category and its current preview limit. | ![Proposed][proposed] |
+| FR-5.1.2 | Fallback | When a file cannot be previewed, show the matching [fallback message](#preview-fallback-messages) with a **Download** button for the original file. | ![Proposed][proposed] |
 
 ##### Supported formats
 
@@ -459,6 +459,14 @@ All other formats are download-only, even if the browser can display them.
 Examples include HEIC, MOV, HEVC video, Office documents, and archives.
 Opening a protected preview or starting a protected download requires an unlocked session.
 If a native preview fails or cannot be safely isolated, follow FR-5.1.2 and NFR-9.4.1.
+
+##### Preview fallback messages
+
+| Situation | Message |
+| --- | --- |
+| The file type is not in [Supported formats](#supported-formats), regardless of file size | **“Preview isn’t available for this file type. Download the file to open it.”** |
+| The file exceeds its category’s preview limit (FC-5.2.1) | **“This file is too large to preview. Download the file to open it.”** |
+| The file type is listed, but the preview fails, cannot be safely isolated, or the contents are unsupported or do not pass NFR-9.1.2, such as an MP4 with HEVC video | **“This file can’t be previewed. Download the file to open it.”** |
 
 #### 5.5.2 Size limits
 
@@ -812,7 +820,7 @@ without acceptance criteria are omitted.
 | --- | --- | --- | --- | --- | --- |
 | AC-1.2.1 | The owner copies a protected folder link from an unlocked laptop to a locked browser session on an authorized phone | On the phone, the owner tries an incorrect password, cancels, then reopens the link and enters the correct password | The first attempt reveals no protected details. Cancel returns to the root. The correct password opens the requested folder. The laptop session is unchanged. | FR-7.2.1, NFR-1.2.1 | ![Proposed][proposed] |
 | AC-1.2.2 | The owner has direct links to standard and protected folders on an authorized device | The owner opens the standard link while locked and the protected link while unlocked | Each link opens the requested folder without another password prompt. | FR-1.1.1, FR-7.2.1, NFR-1.2.1 | ![Proposed][proposed] |
-| AC-1.2.3 | An authorized device has links to a previewable JPEG, a ZIP archive, and a PDF above its preview limit | Open standard file links while locked and unlocked, then open protected copies while unlocked | The JPEG opens in preview. The ZIP and PDF show the appropriate messages and offer the original downloads. No password prompt appears. Downloads start only when selected. | FR-1.2.1, FR-5.1.1, FR-5.1.2, FC-5.2.1, NFR-1.2.1 | ![Proposed][proposed] |
+| AC-1.2.3 | An authorized device has links to a previewable JPEG, a ZIP archive, and a PDF above its preview limit | Open standard file links while locked and unlocked, then open protected copies while unlocked | The JPEG opens in preview. The ZIP shows the unsupported-format message and the PDF shows the too-large message from FR-5.1.2. Both offer the original downloads. No password prompt appears. Downloads start only when selected. | FR-1.2.1, FR-5.1.1, FR-5.1.2, FC-5.2.1, NFR-1.2.1 | ![Proposed][proposed] |
 | AC-1.2.4 | An authorized device has a locked session | In separate trials, open a protected JPEG link and a protected ZIP link. Enter an incorrect password, then the correct one. | Until unlock, only “Locked File” and the password prompt appear. After unlock, the JPEG opens in preview and the ZIP offers a download. Neither link starts a download automatically. | FR-1.2.1, FR-7.2.1, NFR-1.2.1 | ![Proposed][proposed] |
 | AC-1.2.5 | The owner has saved links to standard and protected files and folders | Rename or move each item, then open its old and current links in locked and unlocked sessions on an authorized device | Each old link shows “404 Not Found” without a redirect, password prompt, or item details. Current links follow the normal access and preview rules. | FR-2.2.1, FR-1.2.1, FR-1.2.2, FR-7.2.1, NFR-1.2.1 | ![Proposed][proposed] |
 | AC-1.2.6 | The owner has saved links to a folder, a nested subfolder, and a file inside it | Rename or move the parent folder, then recreate the original path with new items and open the saved links | All three saved links still show “404 Not Found”. None opens a replacement item. | FR-2.2.1, FR-1.2.2 | ![Proposed][proposed] |
@@ -943,16 +951,16 @@ without acceptance criteria are omitted.
 | ID | Given | When | Then | Covers | &numsp;&numsp;Status&numsp;&numsp; |
 | --- | --- | --- | --- | --- | --- |
 | AC-5.1.1 | A supported photo is in Trips / May | The owner opens and closes its preview | The photo displays and the owner returns to Trips / May | FR-5.1.1 | ![Proposed][proposed] |
-| AC-5.1.2 | A ZIP archive is in the current folder | The owner requests a preview | The app explains that preview is unavailable and offers a working download | FR-5.1.2, NFR-6.1.2 | ![Proposed][proposed] |
+| AC-5.1.2 | A ZIP archive is in the current folder | The owner requests a preview | The app shows the FR-5.1.2 unsupported-format message and a working Download button | FR-5.1.2, NFR-6.1.2 | ![Proposed][proposed] |
 | AC-5.1.3 | Each [supported format](#supported-formats) has a valid standard sample within the preview limit and a protected copy | On each NFR-8.5.1 combination, open the standard samples, unlock, and open the protected copies | Each image and document displays and each video and audio sample plays using native browser controls. | FR-5.1.1, FR-7.2.1, NFR-8.5.1 | ![Proposed][proposed] |
-| AC-5.1.4 | Test files include an unlisted format, an MP4 with HEVC video, and a listed file whose native preview fails | On each NFR-8.5.1 combination, try to preview and download each file, then repeat with unlocked protected copies | The app reports preview unavailability and offers each original as an unchanged download attachment. | FR-5.1.2, FR-7.2.1, NFR-9.4.1, NFR-8.5.1 | ![Proposed][proposed] |
+| AC-5.1.4 | Test files include an unlisted format, an MP4 with HEVC video, and a listed file whose native preview fails | On each NFR-8.5.1 combination, try to preview and download each file, then repeat with unlocked protected copies | The unlisted format shows the FR-5.1.2 unsupported-format message. The other files show the preview-failure message. Each original downloads as an unchanged attachment. | FR-5.1.2, FR-7.2.1, NFR-9.4.1, NFR-8.5.1 | ![Proposed][proposed] |
 
 #### 7.5.2 Size limits
 
 | ID | Given | When | Then | Covers | &numsp;&numsp;Status&numsp;&numsp; |
 | --- | --- | --- | --- | --- | --- |
-| AC-5.2.1 | Each category has valid samples exactly at its default preview limit and one byte above it | Upload standard and protected copies. On each NFR-8.5.1 combination, unlock and request each preview. | All uploads succeed. Files at the limit preview. Larger files show the category and limit with a working download of the unchanged original. | FR-4.1.1, FR-5.1.1, FR-5.1.2, FC-5.2.1, FR-7.2.1, NFR-6.1.1, NFR-8.5.1 | ![Proposed][proposed] |
-| AC-5.2.2 | Each category has a previewable file at its default limit | Lower one category’s limit at a time, request all previews again, then restore the default | Only the affected category’s sample loses its preview. The message shows the custom limit. Restoring the default restores the preview. The upload limit stays unchanged throughout. | FC-5.2.1, FC-3.2.2, FR-5.1.2 | ![Proposed][proposed] |
+| AC-5.2.1 | Each category has valid samples exactly at its default preview limit and one byte above it | Upload standard and protected copies. On each NFR-8.5.1 combination, unlock and request each preview. | All uploads succeed. Files at the limit preview. Larger files show the FR-5.1.2 too-large message with a working download of the unchanged original. | FR-4.1.1, FR-5.1.1, FR-5.1.2, FC-5.2.1, FR-7.2.1, NFR-6.1.1, NFR-8.5.1 | ![Proposed][proposed] |
+| AC-5.2.2 | Each category has a previewable file at its default limit | Lower one category’s limit at a time, request all previews again, then restore the default | Only the affected category’s sample loses its preview and shows the FR-5.1.2 too-large message. Restoring the default restores the preview. The upload limit stays unchanged throughout. | FC-5.2.1, FC-3.2.2, FR-5.1.2 | ![Proposed][proposed] |
 
 #### 7.5.5 Changes while open
 
@@ -1115,7 +1123,7 @@ without acceptance criteria are omitted.
 
 | ID | Given | When | Then | Covers | &numsp;&numsp;Status&numsp;&numsp; |
 | --- | --- | --- | --- | --- | --- |
-| AC-9.1.1 | An HTML file has a JPEG extension and a client-declared JPEG content type | The owner requests a preview | The app declines the preview and offers the original as an attachment. | FR-5.1.2, NFR-9.4.1, NFR-9.1.2 | ![Proposed][proposed] |
+| AC-9.1.1 | An HTML file has a JPEG extension and a client-declared JPEG content type | The owner requests a preview | The app shows the FR-5.1.2 preview-failure message and offers the original as an attachment. | FR-5.1.2, NFR-9.4.1, NFR-9.1.2 | ![Proposed][proposed] |
 
 #### 7.9.2 Execution prevention
 
