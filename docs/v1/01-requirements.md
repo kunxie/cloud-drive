@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Status | In Progress |
-| Revision | 0.87 |
+| Revision | 0.88 |
 | Owner | Kun Xie |
 | Last updated | 2026-12-28 |
 
@@ -113,11 +113,53 @@ other terms.
 
 #### 5.1.2 Direct links
 
-| ID | Feature | Requirement | Status |
-| --- | --- | --- | --- |
-| FR-1.2.1 | Direct file links | After [access checks](#direct-link-behavior), open the file preview under FR-5.1.1 or offer the original download under FR-5.1.2. Start a download only when the owner explicitly selects it. | 🔵 Proposed |
-| FR-1.2.2 | Invalid direct links | A successful rename or move invalidates previous links to the file or folder and, for a folder, all its descendants. Opening an invalid link shows the standard “404 Not Found” page without redirecting, prompting for a password, or revealing item details. | 🔵 Proposed |
-| FR-1.2.3 | Getting a link | Every file and folder has its own link. Opening an item shows its link in the browser’s address bar, and the item’s menu offers a copy option. For protected items, offer the copy option only while unlocked. Links never include file names, folder names, or paths, for standard or protected items. | 🔵 Proposed |
+<table>
+<thead>
+<tr><th>ID</th><th>Feature</th><th>Requirement</th><th>Status</th></tr>
+</thead>
+<tbody>
+<tr>
+<td>FR-1.2.1</td>
+<td>Direct file links</td>
+<td>After <a href="#direct-link-behavior">access checks</a>, open the file preview under FR-5.1.1 or offer the original download under FR-5.1.2. Start a download only when the owner explicitly selects it.
+<details>
+<summary><strong>FR-1.2.1 flowchart:</strong> what happens when the owner opens a file link</summary>
+
+```mermaid
+flowchart TD
+    open([Owner opens a file link]) --> network{{Network access authorized?}}
+    network -- No --> deny[Deny access]
+    network -- Yes --> valid{{Link still valid?}}
+    valid -- No --> missing[Show 404 Not Found]
+    valid -- Yes --> locked{{Protected file in a locked session?}}
+    locked -- Yes --> prompt[Show Locked File and ask for the master password]
+    prompt -- Wrong password --> prompt
+    prompt -- Correct password --> preview{{Preview available?}}
+    locked -- No --> preview
+    preview -- Yes --> show([Open the preview])
+    preview -- No --> download([Offer the original download])
+```
+
+This is a summary. See [file links](#file-links) for the full rules.
+
+</details>
+</td>
+<td>🔵 Proposed</td>
+</tr>
+<tr>
+<td>FR-1.2.2</td>
+<td>Invalid direct links</td>
+<td>A successful rename or move invalidates previous links to the file or folder and, for a folder, all its descendants. Opening an invalid link shows the standard “404 Not Found” page without redirecting, prompting for a password, or revealing item details.</td>
+<td>🔵 Proposed</td>
+</tr>
+<tr>
+<td>FR-1.2.3</td>
+<td>Getting a link</td>
+<td>Every file and folder has its own link. Opening an item shows its link in the browser’s address bar, and the item’s menu offers a copy option. For protected items, offer the copy option only while unlocked. Links never include file names, folder names, or paths, for standard or protected items.</td>
+<td>🔵 Proposed</td>
+</tr>
+</tbody>
+</table>
 
 ##### Direct link behavior
 
