@@ -72,16 +72,16 @@ is introduced.
 ### Requirement status
 
 Use one Status column for every FR, FC, NFR, and AC. Each entry has its
-own status for the version being documented. Include the colored
-marker with the status name.
+own status for the version being documented. Show it with the
+colored labels below.
 
-| Status | Meaning |
+| &numsp;&numsp;Status&numsp;&numsp; | Meaning |
 | --- | --- |
-| 🔵 Proposed | Planned for this release and awaiting implementation. |
-| ⚪ Deferred | Outside this release, available for later consideration. |
-| 🟡 Implemented | The behavior is built or the acceptance test is ready to run. Verification is pending. |
-| 🟢 Verified | The acceptance test passed or all in-scope tests covering the requirement passed for this version. |
-| 🔴 Retired | Previously supported behavior or a test has been discontinued or replaced. |
+| ![Proposed][proposed] | Planned for this release and awaiting implementation. |
+| ![Deferred][deferred] | Outside this release, available for later consideration. |
+| ![Implemented][implemented] | The behavior is built or the acceptance test is ready to run. Verification is pending. |
+| ![Verified][verified] | The acceptance test passed or all in-scope tests covering the requirement passed for this version. |
+| ![Retired][retired] | Previously supported behavior or a test has been discontinued or replaced. |
 
 A release is complete when every in-scope requirement and acceptance
 criterion is **Verified**. Each in-scope FR, FC, and NFR needs at least
@@ -99,22 +99,32 @@ the same category and group numbers in every section.
 Use the version number in the file constraint header.
 
 ```markdown
-| ID | Feature | Requirement | Status |
+| ID | Feature | Requirement | &numsp;&numsp;Status&numsp;&numsp; |
 | --- | --- | --- | --- |
-| FR-x.x.x | Feature | What the owner can do | 🔵 Proposed |
+| FR-x.x.x | Feature | What the owner can do | ![Proposed][proposed] |
 
-| ID | Constraint | V1 rule | Status |
+| ID | Constraint | V1 rule | &numsp;&numsp;Status&numsp;&numsp; |
 | --- | --- | --- | --- |
-| FC-x.x.x | Property | Limit or rule | 🔵 Proposed |
+| FC-x.x.x | Property | Limit or rule | ![Proposed][proposed] |
 
-| ID | Quality | Release criteria | Status |
+| ID | Quality | Release criteria | &numsp;&numsp;Status&numsp;&numsp; |
 | --- | --- | --- | --- |
-| NFR-x.x.x | Quality | Observable outcome | 🔵 Proposed |
+| NFR-x.x.x | Quality | Observable outcome | ![Proposed][proposed] |
 
-| ID | Given | When | Then | Covers | Status |
+| ID | Given | When | Then | Covers | &numsp;&numsp;Status&numsp;&numsp; |
 | --- | --- | --- | --- | --- | --- |
-| AC-x.x.x | Starting state | Action | Expected result | FR-x.x.x | 🔵 Proposed |
+| AC-x.x.x | Starting state | Action | Expected result | FR-x.x.x | ![Proposed][proposed] |
+
+[proposed]: ../assets/status/proposed.svg
+[deferred]: ../assets/status/deferred.svg
+[implemented]: ../assets/status/implemented.svg
+[verified]: ../assets/status/verified.svg
+[retired]: ../assets/status/retired.svg
 ```
+
+Put the link definitions once at the end of the PRD. The spaces around
+“Status” keep GitHub from shrinking the labels. In an HTML table, use
+`<img src="../assets/status/proposed.svg" alt="Proposed">`.
 
 #### Planning the next version
 
@@ -191,3 +201,9 @@ categories. They carry no release commitment and have no numbers yet.
 - [ ] The PRD stays technology-independent and distinguishes open decisions.
 - [ ] In-scope requirements have testable outcomes and valid ID references.
 - [ ] Links still work, and affected documents and metadata are up to date.
+
+[proposed]: assets/status/proposed.svg
+[deferred]: assets/status/deferred.svg
+[implemented]: assets/status/implemented.svg
+[verified]: assets/status/verified.svg
+[retired]: assets/status/retired.svg
