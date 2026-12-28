@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Status | In Progress |
-| Revision | 0.92 |
+| Revision | 0.93 |
 | Owner | Kun Xie |
 | Last updated | 2026-12-28 |
 
@@ -356,6 +356,36 @@ Reject a file or folder name if it meets any of these conditions.
 
 ### 5.4 Upload
 
+<details>
+<summary><strong>Upload diagram:</strong> how an upload starts, resumes, and ends</summary>
+
+```mermaid
+stateDiagram-v2
+    [*] --> Checking: Owner selects a file
+    Checking --> Rejected: A check fails
+    Checking --> Active: All checks pass
+    Active --> Interrupted: Connection drops
+    Interrupted --> Active: Resumes before the deadline
+    Active --> Completed: Last part arrives
+    Active --> Ended: Canceled, page closed, or failed permanently
+    Interrupted --> Ended: Canceled, page closed, or deadline passes
+    Completed --> [*]: File appears in the folder
+    Ended --> [*]: No file appears
+    Rejected --> [*]: Nothing is uploaded
+```
+
+| Stage | What happens | Rules |
+| --- | --- | --- |
+| **Checking** | Check the name, size, and path, whether another upload is running, and whether the folder is being changed. An upload into a protected folder also needs an unlocked session. | FR-4.1.1, FR-4.1.3, FR-4.5.2, FR-4.6.1, FR-2.4.1, FR-2.4.3 |
+| **Active** | Show progress. Reserve the filename and hold a shared lock on the destination. | FR-4.1.2, FR-4.5.1, FR-4.5.3 |
+| **Interrupted** | Keep the reservation and shared lock while the upload can still resume. | FR-4.3.1, FC-4.3.1 |
+| **Completed** | The file takes the reserved name, and the shared lock is released. | FR-4.5.3, NFR-4.1.1 |
+| **Ended** | Release the name and shared lock. Remove partial data later. | FR-4.4.2, FR-4.5.3, FC-4.3.2 |
+
+This is a summary. The requirements below have the full rules.
+
+</details>
+
 #### 5.4.1 Single upload
 
 | ID | Feature | Requirement | &numsp;&numsp;Status&numsp;&numsp; |
@@ -374,7 +404,7 @@ Reject a file or folder name if it meets any of these conditions.
 
 | ID | Feature | Requirement | &numsp;&numsp;Status&numsp;&numsp; |
 | --- | --- | --- | --- |
-| FR-4.3.1 | Resume | When the connection returns before expiration, automatically resume from the last completed part in the same open page. Offer manual retry if automatic recovery fails. Reloading or closing the page requires a fresh upload. | ![Proposed][proposed] |
+| FR-4.3.1 | Resume | When the connection returns before expiration, automatically resume from the last completed part in the same open page. Offer manual retry if automatic recovery fails. Reloading or closing the page requires a fresh upload. It ends the old upload immediately when Cloud Drive can detect it, and otherwise no later than the resume deadline (FC-4.3.1). | ![Proposed][proposed] |
 
 **Constraints**
 
@@ -876,6 +906,7 @@ without acceptance criteria are omitted.
 | AC-4.3.4 | An interrupted upload reaches the default or a custom resume timeout | The owner tries to resume at the deadline while incomplete data still exists | The app requires a fresh upload. The cleanup policy removes the abandoned parts even if the owner never reconnects. | FC-4.3.1, FC-4.3.2, NFR-4.1.1 | ![Proposed][proposed] |
 | AC-4.3.5 | An upload is incomplete under the default or a custom cleanup policy | The owner reloads or closes the page and abandons the upload | A new page requires a fresh upload. Cleanup eligibility follows the configured interval from upload initiation. After cleanup, no abandoned parts remain. | FR-4.3.1, FC-4.3.2 | ![Proposed][proposed] |
 | AC-4.3.6 | The cleanup interval elapses during a resume window | In separate trials, reconnect on the same page just before the resume deadline or leave the upload interrupted through the deadline | The first upload resumes with all completed parts intact and continues past the deadline. The second becomes eligible for cleanup at the deadline and its parts are eventually removed. | FR-4.3.1, FC-4.3.1, FC-4.3.2 | ![Proposed][proposed] |
+| AC-4.3.7 | An upload is active | In separate trials, close the page or reload it while connected, or disconnect the device and then close the page. From another device, try a new upload with the same name in the same folder right away and again at the resume deadline. | When Cloud Drive detects that the page closed, the new upload can start immediately. Otherwise it is blocked no later than the resume deadline and then succeeds. The old upload never resumes and no partial file appears. | FR-4.3.1, FR-4.5.2, FR-4.5.3, FC-4.3.1, NFR-4.1.1 | ![Proposed][proposed] |
 
 #### 7.4.4 Cancel
 
