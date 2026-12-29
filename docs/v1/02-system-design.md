@@ -1,162 +1,666 @@
 # Cloud Drive V1 — System Design
 
-## Architectural principles
+| Field | Value |
+| --- | --- |
+| Status | Draft |
+| Revision | 0.1 |
+| Owner | Kun Xie |
+| Last updated | 2026-12-28 |
 
-### Storage provider independence
+This document explains how Cloud Drive meets the
+[V1 requirements](01-requirements.md). Endpoint details belong in the
+[API design](03-api-design.md) and table details in the
+[data model](04-data-model.md). Terms follow the
+[PRD terminology](01-requirements.md#appendix-a-terminology).
 
-Keep provider-specific storage operations separate from file and folder
-management. This allows a future migration to preserve original files,
-metadata, and folder hierarchy without changing how the owner organizes
-the library.
+Each decision and topic has one status: **Proposed** (awaiting review),
+**Decided** (agreed), or **Verified** (proven by a test or prototype).
 
-V1 can use a single storage provider while meeting the
-[portability requirement (NFR-6.1.2)](01-requirements.md).
+## 1. Overview
 
-### Owner access and future accounts
+Cloud Drive is a private web app for storing, previewing, and selectively
+encrypting personal files. Its one owner reaches it from a Mac, iPhone, or
+iPad through a private network. One application on AWS serves the web
+interface and API, with metadata in PostgreSQL and file contents in S3.
 
-V1 delegates [owner access (FR-1.1.1)](01-requirements.md#51-access-control)
-to the private network. Tailscale is the planned provider. Configure
-[Tailscale grants](https://tailscale.com/docs/features/access-control/grants)
-so only the owner’s authorized devices can reach Cloud Drive. Check for
-broader rules and block direct public access to the app, API, and storage.
+### 1.1 Design drivers
 
-Map authorized requests to the single owner’s library. This trusts whoever
-is using an authorized device. Network access never unlocks protected items
-or replaces the master password (FR-7.2.1).
+| Driver | Effect on the design | Source |
+| --- | --- | --- |
+| Only the private network can reach the drive | All traffic, including file contents, goes through the application. | FR-1.1.1 |
+| Operating budget of $20–30 per month | One small instance and one small database, with no standby. | [Operating constraints](01-requirements.md#operating-constraints) |
+| Files up to 10 GiB, with resumable uploads | Files move in parts and are never held whole in server memory. | FC-3.2.2, FR-4.3.1 |
+| The service never sees protected contents or names | Encryption, decryption, and password checks run in the browser. | NFR-7.1.1, NFR-7.1.2, NFR-7.3.1 |
+| Folder-wide changes apply completely or not at all | Metadata lives in a relational database with large transactions. | FR-2.3.3, FR-7.1.6 |
+| Changes appear on every open device | The service pushes change notifications to each page. | FR-8.3.1, FR-8.3.2 |
 
-Keep library ownership explicit so a future sign-in flow can associate the
-existing library with the owner's account. A public URL must still require
-authorization for every library operation. If registration is added, each
-new account should start with its own private library.
+### 1.2 Architecture
 
-### Live updates and stale changes
+```mermaid
+flowchart TD
+    devices["Owner's devices"] -->|HTTPS over Tailscale| serve
+    subgraph ec2["EC2 instance"]
+        serve["Tailscale Serve"] --> app["Application container"]
+    end
+    app -->|Private network| db[("RDS for PostgreSQL")]
+    app -->|S3 gateway endpoint| files[("S3 file bucket")]
+    app -->|S3 gateway endpoint| backups[("S3 backup bucket")]
+```
 
-Use Server-Sent Events (SSE) for [FR-8.3.1 and FR-8.3.2](01-requirements.md#58-user-experience).
-Each open page subscribes to an owner-scoped stream through the same
-private access checks as the API. Continue to submit changes through the API.
+| Component | Technology | Responsibility |
+| --- | --- | --- |
+| Web interface | React and TypeScript | Encryption, previews, and session state in the browser |
+| Private access | Tailscale, with Tailscale Serve on the host | Keep the app off the public internet and provide HTTPS |
+| Application | Java 21 and Spring Boot, in one container | Web interface delivery, API, live updates, and scheduled cleanup |
+| Compute | Amazon ECS on one EC2 instance | Run and replace the application container |
+| Metadata | Amazon RDS for PostgreSQL | Folder structure, locks, transfers, and wrapped keys |
+| File bucket | Amazon S3 | Standard and encrypted file contents |
+| Backup bucket | Amazon S3 | Daily database exports |
+| Infrastructure | Terraform | Repeatable, reviewable AWS setup |
+| Delivery | GitHub Actions and Amazon ECR | Tested images deployed from the main branch |
 
-- Record a change notification in the same transaction as each shared
-  state change. After commit, deliver it to every connected page, including
-  the initiating page. Include a sequence number, change type, and opaque
-  identifiers for affected resources, including both parents of a move.
-  Omit names, paths, file contents, and secrets.
-- Treat notifications as prompts to fetch current state. Refresh affected
-  views in place using the receiving session’s permissions. Keep ordinary
-  lock and unlock actions local to the browser session. Apply a password
-  change or reset across sessions under FR-7.2.3 before rendering protected data.
-- Associate each recovery key dialog with a nonsecret key version. Include
-  that version in replacement events and session refreshes. Apply
-  [FR-7.4.6](01-requirements.md#recovery-key-replacement-notification) only
-  to older dialogs. Check the version before redisplaying a suspended dialog.
-  Keep the key itself out of events. Distinguish regeneration from password
-  changes and resets so only the latter trigger FR-7.2.3.
-- Track the open preview by stable file ID and watch its ancestor IDs.
-  Apply [FR-5.5.1 and FR-5.5.2](01-requirements.md#55-preview)
-  on notification and reconnection. On deletion or loss of access, stop
-  playback and detach the viewer before refreshing the folder. Discard late
-  preview responses so they cannot reopen the viewer. For accessible moves
-  and renames, refresh the path and current link without reloading the viewer.
-- If SSE disconnects, reconnect and check reachability through an uncached
-  Cloud Drive API request. An SSE interruption alone does not trigger
-  [FR-7.2.6](01-requirements.md#connectivity-loss-and-recovery). On confirmed
-  loss of connectivity, lock the session locally across tabs without waiting
-  for the server. On reconnect, refresh password status and session state
-  before accepting an unlock attempt.
-- On stream connection, reconnection, a sequence gap, or page resumption,
-  refresh session state and visible resources. Buffer incoming notifications
-  during the refresh and process changes newer than the snapshot. Ignore
-  duplicates and discard stale responses.
+## 2. Key Decisions
 
-For [FR-2.4.5](01-requirements.md#52-file-and-folder-management), use
-optimistic concurrency control alongside modification locks. Capture the
-item ID and revision when editing starts. A live refresh must not replace
-the revision attached to a pending edit. Atomically check that revision
-when acquiring the modification lock, before opening a deletion dialog or
-applying another change. Reject stale requests even if the previous lock
-has already been released. Changes to unrelated items do not invalidate the edit.
+| Decision | Reason | Alternatives rejected | Status |
+| --- | --- | --- | --- |
+| Amazon ECS on one EC2 instance | Managed container deployment with no added fee, and an EC2 free trial | **Amazon EKS:** its [hourly cluster fee](https://aws.amazon.com/eks/pricing/) exceeds the budget by itself. **ECS on Fargate:** less maintenance, but no equivalent free trial, so it exceeds the budget with RDS. The container can move there later. | Decided |
+| Amazon RDS for PostgreSQL | Large atomic transactions for folder-wide changes, with managed backups | **Postgres in a container:** saves about $14 per month but leaves backups, upgrades, and recovery to the owner. Losing the database would make protected files permanently unreadable. **DynamoDB:** limits a [transaction](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/transaction-apis.html) to 100 items. | Decided |
+| Amazon S3 for file contents | Durable storage with multipart uploads | – | Decided |
+| Tailscale for private access | Keeps the app off the public internet | **AWS Client VPN:** its [hourly endpoint charge](https://aws.amazon.com/vpn/pricing/) exceeds the budget by itself. | Decided |
+| Java 21 and Spring Boot, as one application | One service handles requests and scheduled cleanup | – | Decided |
+| React and TypeScript | Encryption, previews, and session state run in the browser | – | Decided |
+| Terraform and GitHub Actions | Repeatable infrastructure and tested deployments | – | Decided |
+| Send file traffic through the application | Keeps file access inside the private network | **Direct browser links to S3:** they would work outside the private network (FR-1.1.1). | Proposed |
+| Server-Sent Events for live updates | Pages only need to receive notifications. Changes still go through the API. | – | Proposed |
+| Encryption in the browser with one library key pair | A locked session can protect items without being able to read them | – | Proposed |
 
-### Transfer path locks
+## 3. Detailed Design
 
-For [FR-2.4.4](01-requirements.md#52-file-and-folder-management), track
-each transfer by its upload reservation or source file ID and the IDs of
-every folder on its path. Keep protected names confidential under NFR-7.1.1.
-Check for conflicting modifications and register the path in one atomic
-operation. Transfers can share ancestors. When a transfer ends, remove
-only its own restrictions so other transfers retain their locks.
+### 3.1 Files and transfers
 
-### Direct link validity
+#### 3.1.1 File storage
 
-Keep internal item IDs stable. Use opaque links that identify the item
-and the version of its path without exposing protected names. A successful
-rename or move changes the path version for the item and its descendants.
-After network authorization, return HTTP 404 with the standard error page
-for a missing item or stale path version under
-[FR-1.2.2](01-requirements.md#51-access-control). Reusing a path must
-never reactivate an old link.
+**Status:** Proposed<br>
+**Covers:** FR-2.3.1, FR-7.5.5, NFR-6.1.1, NFR-6.1.2, NFR-7.1.1
 
-### Abandoned upload cleanup
+PostgreSQL holds names and folder structure. S3 holds only file contents.
 
-[S3 Lifecycle](https://docs.aws.amazon.com/AmazonS3/latest/userguide/mpu-abort-incomplete-mpu-lifecycle-config.html)
-measures multipart upload age from initiation. Its `DaysAfterInitiation`
-rule cannot check whether an upload is active or resumable. A one-day
-abort rule alone cannot guarantee [FC-4.3.1 and FC-4.3.2](01-requirements.md#54-upload).
+**How it works**
 
-Proposed V1 design
+- Store objects under random identifiers. Never put names or paths in S3 keys.
+- Keep versioning off for the file bucket so that deletion is permanent and
+  readable copies do not outlive a protection conversion.
+- Keep provider-specific storage operations separate from file and folder
+  management. A future migration can then preserve original files, metadata,
+  and folder structure. V1 uses one storage provider.
 
-- Enforce [FR-4.5.1, FR-4.5.2, and FR-4.5.3](01-requirements.md#54-upload)
-  together. Check availability, reserve the destination name, and register
-  the upload atomically. Apply the same name comparison to reservations
-  and existing items (FC-3.1.4), preserving protected name confidentiality
-  under NFR-7.1.1. On success, transfer the reservation to the completed file
-  in the same operation that makes it visible. Release abandoned reservations
-  independently of storage cleanup.
-- Track each upload’s start time, state, and resume deadline. A successful
-  resume returns the upload to active status and clears the old deadline.
-- Run a scheduled check for uploads past the cleanup age. Skip active
-  uploads and any interruption whose resume deadline is still in the future.
-  Canceled and permanently failed uploads have no resume window.
-- In one conditional update, recheck eligibility and mark the upload
-  for cleanup. A successful resume prevents that update. Once marked,
-  reject retries and call [AbortMultipartUpload](https://docs.aws.amazon.com/AmazonS3/latest/API/API_AbortMultipartUpload.html).
-  Exclude these uploads from age-only abort rules.
+#### 3.1.2 Upload
 
-The implementation must account for browsers that disconnect without
-reporting an interruption. A stale active record could otherwise block
-cleanup, keep the destination folder restricted under FR-4.5.1, and prevent
-the owner from starting another upload under FR-4.5.2.
+**Status:** Proposed<br>
+**Covers:** FR-4.1.1 through FR-4.1.3, FR-4.3.1, FR-4.4.1, FR-4.4.2, FR-4.5.1 through FR-4.5.3, FC-4.3.1, NFR-4.1.1
 
-### Active downloads
+The browser sends a file in 16 MiB parts, and the application passes each
+one to an S3 multipart upload.
 
-Track each download separately under the source file’s stable ID. Register
-the transfer before sending bytes. Coordinate registration with modification
-checks on the file and its ancestors so a conflicting change and a download
-cannot both start. Allow simultaneous readers under
-[FR-6.2.1 and FR-6.2.2](01-requirements.md#56-download).
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant A as Application
+    participant D as PostgreSQL
+    participant S as S3
+    B->>A: Start upload
+    A->>D: Check, reserve name, and register upload
+    A->>S: Create multipart upload
+    A-->>B: Ready
+    loop Each 16 MiB part
+        B->>A: Send part
+        A->>S: Store part
+        A->>D: Record completed part
+        A-->>B: Part saved
+    end
+    B->>A: Finish upload
+    A->>S: Complete multipart upload
+    A->>D: Turn reservation into a visible file
+    A-->>B: Upload complete
+```
 
-Remove only the affected transfer record on completion, failure, or
-cancellation. Make repeated notifications safe. If a browser disappears
-without reporting an outcome, reconcile the record with the component
-serving the transfer. Release abandoned records automatically once the
-transfer has ended. A session lock, a closed tab, or expiration of the
-FC-2.4.1 modification lock alone does not establish that a download ended.
+**How it works**
 
-### Master password validation
+1. In one atomic operation, check availability, reserve the destination
+   name, place the shared lock, and register the upload. Apply the same name
+   comparison to reservations and existing items (FC-3.1.4), keeping
+   protected names confidential under [3.3.6](#336-protected-name-conflicts).
+2. Stream each part to S3 without holding the whole file in server memory.
+   Record each completed part. The largest default file (FC-3.2.2) needs
+   about 640 parts, within the
+   [10,000-part limit](https://docs.aws.amazon.com/AmazonS3/latest/userguide/qfacts.html).
+3. On success, transfer the reservation to the completed file in the same
+   operation that makes it visible.
+4. Track each upload’s start time, state, and resume deadline. A successful
+   resume returns the upload to active status and clears the old deadline.
 
-Use the [PRD policy](01-requirements.md#master-password-policy) as the
-source of release rules. The [OWASP Authentication Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html#implement-proper-password-strength-controls)
-provides supplementary implementation guidance. Network authorization
-(FR-1.1.1) remains separate from unlocking encrypted data.
+**When things fail**
 
-- Use one browser-side validator for all new passwords. Normalize both
-  entries to Unicode NFC before counting code points, comparing entries,
-  checking the blocklist, or deriving keys. Apply the same normalization
+| Failure | What the system does |
+| --- | --- |
+| The connection drops or the application restarts | Keep the reservation and shared lock. Resume from the last completed part before the deadline. |
+| The page is reloaded or closed | End the upload immediately if the page reports it, and otherwise by the resume deadline. |
+| The browser disappears without reporting it | The upload still looks active, which would block new uploads, folder changes, and cleanup. The detection method is an [open question](#6-open-questions). |
+| The upload is canceled or fails permanently | Release the name and shared lock without waiting for cleanup. No resume window applies. |
+
+**Trade-offs**
+
+- All file traffic uses the instance’s network and processor. In return, no
+  file link works outside the private network.
+
+#### 3.1.3 Abandoned upload cleanup
+
+**Status:** Proposed<br>
+**Covers:** FC-4.3.1, FC-4.3.2
+
+A scheduled job removes partial data that can no longer be used.
+
+**How it works**
+
+1. Find uploads past the cleanup age. Skip active uploads and any
+   interruption whose resume deadline is still in the future.
+2. In one conditional update, recheck eligibility and mark the upload for
+   cleanup. A successful resume prevents that update.
+3. Once marked, reject retries and call
+   [AbortMultipartUpload](https://docs.aws.amazon.com/AmazonS3/latest/API/API_AbortMultipartUpload.html).
+4. Delete completed objects left by an unsuccessful protection conversion
+   explicitly. Aborting multipart uploads does not remove them.
+
+**Trade-offs**
+
+- [S3 Lifecycle](https://docs.aws.amazon.com/AmazonS3/latest/userguide/mpu-abort-incomplete-mpu-lifecycle-config.html)
+  could abort old uploads without custom code, but its `DaysAfterInitiation`
+  rule measures age only and cannot tell whether an upload is active or
+  resumable. Exclude these uploads from age-only abort rules.
+
+#### 3.1.4 Download
+
+**Status:** Proposed<br>
+**Covers:** FR-6.1.1, FR-6.2.1 through FR-6.2.3, FR-6.3.1, FC-6.1.1
+
+The application streams each file from S3 and tracks the download so that
+the file cannot change underneath it.
+
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant A as Application
+    participant D as PostgreSQL
+    participant S as S3
+    B->>A: Request download
+    A->>D: Check exclusive locks and register download
+    alt File is being changed
+        A-->>B: Explain which operation is in progress
+    else File is available
+        A->>S: Read file
+        S-->>A: Stream contents
+        A-->>B: Stream contents
+        A->>D: Remove download record
+    end
+```
+
+**How it works**
+
+1. Track each download separately under the source file’s stable ID, and
+   register it before sending any bytes.
+2. Check for exclusive locks on the file and its ancestors in the same
+   atomic operation, so a conflicting change and a download cannot both start.
+3. Allow simultaneous readers. On completion, failure, or cancellation,
+   remove only the affected record. Make repeated notifications safe.
+
+Protected files are decrypted in the browser. Saving a large one on iPhone
+and iPad is a [prototype](#5-risks-and-prototypes).
+
+**When things fail**
+
+| Failure | What the system does |
+| --- | --- |
+| The browser disappears without reporting an outcome | Reconcile the record with the component serving the transfer, and release it automatically once the transfer has ended. |
+| The session locks or the tab closes | Do not treat this alone as the end of the download. |
+
+#### 3.1.5 Direct links
+
+**Status:** Proposed<br>
+**Covers:** FR-1.2.1 through FR-1.2.3, NFR-1.2.1
+
+Links are opaque. Each identifies an item and the version of its path
+without exposing names or paths.
+
+**How it works**
+
+- Keep internal item IDs stable. A successful rename or move changes the
+  path version for the item and its descendants.
+- After network authorization, return HTTP 404 with the standard error page
+  for a missing item or an old path version.
+- Reusing a path never reactivates an old link.
+
+### 3.2 Locks and live updates
+
+#### 3.2.1 Exclusive and shared locks
+
+**Status:** Proposed<br>
+**Covers:** FR-2.4.1 through FR-2.4.4, FR-4.5.1, FR-6.2.1 through FR-6.2.3, FR-7.5.6, FC-2.4.1
+
+Locks are recorded in PostgreSQL, so they apply across tabs and devices.
+
+| Lock | Placed by | Covers | Ends |
+| --- | --- | --- | --- |
+| **Exclusive, with a lease** | Rename, move, deletion, or an immediate protection change | The item and everything inside it | When the operation ends or its lease expires |
+| **Exclusive, without a lease** | Protection conversion | The affected items and everything inside them | When the conversion ends |
+| **Shared** | Upload, download, move, or conversion | The filename for a transfer, and the folders on the path in use | When that operation ends |
+
+**How it works**
+
+1. Check for conflicts and record the lock in one atomic operation.
+   Reject conflicting requests instead of queuing them.
+2. Track each transfer by its upload reservation or source file ID and the
+   IDs of every folder on its path. Keep protected names confidential.
+3. Let several operations hold shared locks on the same folder. When one
+   ends, remove only its own locks.
+
+**When things fail**
+
+| Failure | What the system does |
+| --- | --- |
+| A device disappears while holding a leased lock | The lease expires, and the operation can no longer make changes. |
+| A download outlasts the lease duration | Nothing changes. The lease does not apply to shared locks. |
+
+#### 3.2.2 Stale changes
+
+**Status:** Proposed<br>
+**Covers:** FR-2.4.5
+
+Locks stop changes that overlap. Optimistic concurrency control stops a
+change based on an outdated view, even after the other lock is released.
+
+**How it works**
+
+1. Capture the item ID and revision when editing starts. A live refresh must
+   not replace the revision attached to a pending edit.
+2. Atomically check that revision when placing the exclusive lock, before
+   opening a deletion dialog or applying another change.
+3. Reject stale requests. Changes to unrelated items do not invalidate the edit.
+
+#### 3.2.3 Live updates
+
+**Status:** Proposed<br>
+**Covers:** FR-5.5.1, FR-5.5.2, FR-7.2.3, FR-7.2.6, FR-7.4.6, FR-8.3.1, FR-8.3.2
+
+Each open page subscribes to the owner’s stream of Server-Sent Events (SSE)
+through the same private access checks as the API. A notification prompts
+the page to fetch the current state.
+
+**How it works**
+
+1. Record a notification in the same transaction as each shared state
+   change. After commit, deliver it to every connected page, including the
+   one that made the change.
+2. Include a sequence number, change type, and opaque identifiers for the
+   affected resources, including both parents of a move. Omit names, paths,
+   file contents, and secrets.
+3. Refresh affected views in place using the receiving session’s
+   permissions. Keep ordinary session lock and unlock actions local to the
+   browser session.
+4. Apply a password change or reset across sessions under FR-7.2.3 before
+   rendering protected data.
+
+**Open previews**
+
+- Track the preview by stable file ID and watch its ancestor IDs. Apply
+  FR-5.5.1 and FR-5.5.2 on notification and reconnection.
+- On deletion or loss of access, stop playback and detach the viewer before
+  refreshing the folder. Discard late preview responses so they cannot
+  reopen the viewer.
+- For accessible moves and renames, refresh the path and current link
+  without reloading the viewer.
+
+**Recovery key dialogs**
+
+- Associate each dialog with a nonsecret key version, and include that
+  version in replacement events and session refreshes. Keep the key itself
+  out of events.
+- Apply [FR-7.4.6](01-requirements.md#recovery-key-replacement-notification)
+  only to older dialogs. Check the version before redisplaying a suspended one.
+- Distinguish key regeneration from password changes and resets, so that
+  only the latter trigger FR-7.2.3.
+
+**When things fail**
+
+| Failure | What the system does |
+| --- | --- |
+| Only the event stream disconnects | Reconnect, and check reachability with an uncached API request. This alone does not trigger [FR-7.2.6](01-requirements.md#connectivity-loss-and-recovery). |
+| Loss of connectivity is confirmed | Lock the session locally across tabs without waiting for the server. On reconnect, refresh password status and session state before accepting an unlock attempt. |
+| The page connects, reconnects, resumes, or finds a sequence gap | Refresh session state and visible resources. Buffer notifications during the refresh, then process those newer than the snapshot. |
+| Notifications repeat or responses arrive late | Ignore duplicates and discard stale responses. |
+
+### 3.3 Encryption
+
+Confirm this section with the [prototypes](#5-risks-and-prototypes) before
+finalizing the file format.
+
+**Limits of this design**
+
+- Encryption protects against someone who obtains the stored data. It does
+  not protect against someone who controls the running service, because they
+  could change the code sent to the browser.
+- The service can see the approximate size, number, and folder placement of
+  protected items. Locked sessions must not receive these sizes (FR-7.2.1).
+- Old database backups contain older wrapped keys. Someone with such a
+  backup and the matching old password or recovery key could still open the
+  library. Expire backups on a schedule and never restore old credentials.
+
+#### 3.3.1 Keys
+
+**Status:** Proposed<br>
+**Covers:** FR-4.6.1, FR-7.1.1, FR-7.3.1, FR-7.4.1, NFR-7.1.1
+
+Each protected item has its own key. A library key pair wraps those keys, so
+a locked session can protect an item but cannot read one.
+
+| Key | Purpose | Where it is kept |
+| --- | --- | --- |
+| Library public key | Lets a locked session protect items | Service, readable |
+| Library private key | Opens every item key | Service, wrapped twice, once by the master password and once by the recovery key |
+| Item key | Encrypts one item’s name, metadata, and contents | Service, wrapped by the library public key |
+
+**How it works**
+
+- Create the library key pair in the browser during setup.
+- Generate a random key for each item. Derive separate keys from it for
+  contents and metadata.
+- Derive the password wrapping key with Argon2id and a random salt, using
+  at least the [OWASP minimum](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html).
+  Browsers have no built-in Argon2id, so bundle a reviewed library. Store
+  the settings with the wrapped key so they can be strengthened later.
+- Generate the recovery key randomly with 120 bits, which fits the
+  24-character format in the [recovery key dialog](01-requirements.md#recovery-key-dialog).
+- Use AES-256-GCM for contents, metadata, and wrapped keys, and P-256 key
+  agreement for the library key pair. Both are built into browsers.
+
+#### 3.3.2 Key operations
+
+**Status:** Proposed<br>
+**Covers:** FR-7.2.1, FR-7.3.2, FR-7.4.1, FR-7.4.2
+
+No operation re-encrypts files.
+
+| Operation | Effect |
+| --- | --- |
+| Unlock | Unwrap the private key in the browser with the master password. |
+| Change or reset password | Unwrap with the recovery key, then replace both wrapped copies. |
+| Regenerate recovery key | Unwrap with the master password, then replace only the recovery copy. |
+
+**How it works**
+
+1. Before replacing a wrapped copy, the service checks a proof derived from
+   the required password or recovery key.
+2. Replace the copies and advance the key version in one transaction.
+3. Reject requests based on an older version.
+
+#### 3.3.3 File format
+
+**Status:** Proposed<br>
+**Covers:** FR-4.3.1, NFR-6.1.1, NFR-7.1.1, NFR-7.1.2
+
+Contents are encrypted in fixed-size chunks so that files can be streamed,
+previewed, and resumed without loading them whole.
+
+**How it works**
+
+- Bind each chunk to its item, position, and whether it is the last, so
+  that reordered, swapped, or missing chunks fail validation.
+- Never encrypt different data with the same key and chunk position.
+
+**When things fail**
+
+| Failure | What the system does |
+| --- | --- |
+| A part must be sent again | Resend the same encrypted bytes. |
+| The source file changed since the upload began | Stop and require a new upload. |
+
+#### 3.3.4 Unlocked sessions
+
+**Status:** Proposed<br>
+**Covers:** FR-7.2.1, FR-7.2.2, FR-7.2.5, FC-7.2.1
+
+The unlocked state must survive a refresh but end on schedule. The browser
+and the service each hold half of what is needed, so neither can recover
+the private key alone.
+
+**How it works**
+
+1. Store the private key in the browser, encrypted with a random session
+   secret. The service holds that secret and never receives the stored copy.
+2. Have the service delete the secret when the session locks, at the
+   inactivity deadline, or when the grace period ends. A returning page asks
+   for the secret again.
+3. Keep the open tabs in step through browser messaging. Each page also
+   locks itself at the deadline without waiting for the service.
+
+#### 3.3.5 Master password validation
+
+**Status:** Proposed<br>
+**Covers:** FR-7.3.2, FC-7.3.1 through FC-7.3.4, NFR-7.3.1
+
+One validator in the browser checks every new password against the
+[PRD policy](01-requirements.md#master-password-policy), which is the source
+of the rules. The [OWASP Authentication Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html#implement-proper-password-strength-controls)
+provides supplementary guidance.
+
+**How it works**
+
+- Normalize both entries to Unicode NFC before counting code points,
+  comparing entries, checking the blocklist, or deriving keys. Do the same
   when unlocking or verifying an existing password. Preserve spaces and case.
-- Bundle a versioned blocklist with the client. Review it for updates at
-  release time. A local list covers known entries only. Avoid external
-  password checks, including requests containing hash prefixes (NFR-7.3.1).
-- Apply new-password screening only when setting a password. A blocklist
-  update must leave existing passwords usable for unlock and recovery
-  key regeneration. Validate before replacing credentials or rotating keys.
+- Bundle a versioned blocklist with the client and review it at release
+  time. Avoid external password checks, including requests containing hash
+  prefixes.
+- Screen only new passwords. A blocklist update must leave existing
+  passwords usable for unlock and recovery key regeneration.
+- Validate before replacing credentials or rotating keys.
 - Support password managers and paste. Give actionable feedback such as
   “This password is too common. Choose a longer, unique passphrase.”
   Exclude password values from diagnostics and telemetry.
+
+**Trade-offs**
+
+- A local blocklist covers known entries only. In return, nothing about the
+  password leaves the device.
+
+#### 3.3.6 Protected name conflicts
+
+**Status:** Proposed<br>
+**Covers:** FC-3.1.4, FR-4.5.3, NFR-7.1.4
+
+The service compares fingerprints of names, so it can detect a conflict
+without reading a protected name.
+
+**How it works**
+
+1. Normalize each name for comparison under FC-3.1.4. For protected items,
+   the browser sends a hash of the normalized name instead of the name itself.
+2. The service combines the hash with the parent folder ID and a secret key
+   to produce a fingerprint. Store only the fingerprint, and enforce its
+   uniqueness within the folder.
+3. Use the same method for standard items and upload reservations so that
+   all conflicts are detected together.
+4. Keep the secret key separate from the database, file storage, and their
+   backups. Exclude name hashes and fingerprints from logs.
+
+**Trade-offs**
+
+- Someone who controls the running service or obtains the secret key could
+  test guessed names. A copy of the stored data alone is not enough.
+
+#### 3.3.7 Protection conversion
+
+**Status:** Proposed<br>
+**Covers:** FR-7.5.1 through FR-7.5.7
+
+A conversion prepares hidden copies of the files, then switches everything
+at once.
+
+**How it works**
+
+1. Track each conversion with the same active, resumable, and ended states
+   as an upload. In one atomic operation, claim the single upload slot
+   (FR-4.5.2), place its [locks](#321-exclusive-and-shared-locks), and
+   reserve any destination name. Hold them through the resume window.
+2. Encrypt files on the owner’s device and store the results as staged
+   copies that never appear in the library. Record each completed file so
+   that a resumed conversion can skip it.
+3. When every staged copy is complete, recheck that the conversion is still
+   active, then switch all affected items and any move in one transaction.
+4. After the switch, delete the previous readable objects and retry until
+   deletion succeeds.
+
+To remove protection from a file (FR-7.5.7), decrypt it on the owner’s
+device and stage a readable copy, then switch in the same way.
+
+**When things fail**
+
+| Failure | What the system does |
+| --- | --- |
+| Cancellation or expiry competes with completion | Both use the same conditional state change, so only one outcome can succeed. |
+| Adding protection does not succeed | Delete the staged copies through [abandoned upload cleanup](#313-abandoned-upload-cleanup). |
+| Removing protection does not succeed | Start deleting the staged readable copy immediately. |
+
+## 4. Infrastructure and Operations
+
+### 4.1 Environments
+
+**Status:** Decided
+
+| Environment | Where it runs | Data |
+| --- | --- | --- |
+| Local development | Containers on the developer’s computer, with Postgres and an S3-compatible store | Test files only |
+| Automated tests | Temporary containers in GitHub Actions | Generated test data |
+| Production | AWS `us-east-1` | The owner’s files |
+
+- Production is the only permanent AWS environment. For risky changes, such
+  as a major database upgrade, create a temporary copy of the infrastructure
+  with Terraform, use test data, and delete it afterward.
+- Start with a `t4g.small` instance (2 GB of memory) for the application and
+  a `db.t4g.micro` database without a standby. Measure memory use in stage 1
+  and resize if needed. A database failure interrupts service until AWS
+  recovers it.
+
+### 4.2 Network and access
+
+**Status:** Proposed<br>
+**Covers:** FR-1.1.1
+
+**Private access**
+
+- Use [Tailscale Serve](https://tailscale.com/kb/1312/serve) for HTTPS,
+  which browser encryption requires. Have the application listen only on
+  localhost. Allow no inbound traffic from the public internet and leave
+  Tailscale Funnel off.
+- Configure [Tailscale grants](https://tailscale.com/docs/features/access-control/grants)
+  so only the owner’s authorized devices can reach Cloud Drive. Check for
+  broader rules.
+- This trusts whoever is using an authorized device. Network access never
+  unlocks protected items or replaces the master password (FR-7.2.1).
+
+**AWS resources**
+
+- Give the database no public address. Accept connections only from the
+  application instance, and require TLS and storage encryption.
+- Block public access to both buckets. Reach S3 through a
+  [gateway endpoint](https://docs.aws.amazon.com/vpc/latest/privatelink/vpc-endpoints-s3.html)
+  and restrict file reads and writes to that endpoint and the instance’s role.
+- Keep secrets in AWS Systems Manager Parameter Store, outside the
+  repository and container images.
+
+**Future accounts**
+
+- V1 stays private. Keep library ownership explicit, and resolve the current
+  owner in one place that every operation uses.
+- A future version can then add sign-in and a public entry point without
+  changing file, folder, or encryption logic. A public URL must still
+  require authorization for every library operation, and each new account
+  should start with its own private library.
+
+### 4.3 Deployment
+
+**Status:** Proposed
+
+- Build and test each change in GitHub Actions. Push images to Amazon ECR
+  and update the ECS service. Use short-lived AWS credentials issued to the
+  workflow instead of stored access keys.
+- Run database migrations with Flyway before the new version accepts requests.
+- A single instance means a brief interruption during each deployment.
+  Uploads resume afterward under FR-4.3.1.
+
+### 4.4 Monitoring
+
+**Status:** Proposed
+
+- Send application logs and health checks to CloudWatch, and a monthly cost
+  alert through AWS Budgets.
+- Exclude names, paths, and secrets from logs.
+
+### 4.5 Backup and recovery
+
+**Status:** Proposed
+
+Losing the database would lose folder structure and the wrapped keys that
+open protected files.
+
+- Turn on RDS automated backups, which support
+  [restoring to a point in time](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_PIT.html),
+  and deletion protection. Keep backups for 7 days.
+- Export the database to the backup bucket daily, so a copy survives if the
+  RDS instance and its backups are deleted. Keep exports for 30 days.
+- Test a restore from each before storing irreplaceable files.
+
+This is an operating safeguard. Full library backup and restore remains
+deferred (FR-11.1.1).
+
+### 4.6 Cost
+
+**Status:** Decided
+
+Estimated on 2026-12-28 for `us-east-1` with 200 GB of files. Confirm prices
+in the AWS Pricing Calculator before creating resources.
+
+| Item | During the trial | After the trial |
+| --- | ---: | ---: |
+| EC2 `t4g.small` | $0 | $12 |
+| Instance disk and public IP address | $6 | $6 |
+| RDS `db.t4g.micro` with 20 GB | $14 | $14 |
+| S3 storage | $5 | $5 |
+| **Total** | **$25** | **$37** |
+
+- The [EC2 free trial](https://aws.amazon.com/ec2/faqs/) covers 750
+  `t4g.small` hours per month through December 31, 2027. It keeps the total
+  within the [operating budget](01-requirements.md#operating-constraints).
+- Each additional 100 GB of files costs about $2.30 per month. About 400 GB
+  reaches the top of the budget during the trial.
+- Review the budget and hosting choices before the trial ends.
+
+## 5. Risks and Prototypes
+
+Complete the prototypes on the supported browsers (NFR-8.5.1) before
+finalizing the design.
+
+| Risk | How to test it | If it fails | Status |
+| --- | --- | --- | --- |
+| iPhone and iPad may run out of memory or stop early when saving a large protected file (FC-6.1.1). | **Large protected download:** save a protected 10 GiB file on each device. | Lower the file size limit (FC-3.2.2) for all files. | Not started |
+| The browser’s own player may not play or seek a protected video (FC-5.2.1). | **Protected video preview:** play and seek a protected 500 MiB video on every device. | Lower the video preview limit for all files. | Not started |
+| A session may not survive a refresh, or may not lock on time after closing, crashing, or suspension (FC-7.2.1). | **Session refresh:** try each case on every device. | Revisit the grace period with the owner. | Not started |
+
+## 6. Open Questions
+
+| Question | Needed before |
+| --- | --- |
+| How does the service detect that a browser disappeared during an upload or conversion without reporting it? | Building resumable uploads |
+| How are previews isolated so that file contents cannot reach the session or other files (NFR-9.3.1)? | Building previews |
+| Where does the service keep session secrets, and should unlocked sessions survive a deployment? | Finalizing [3.3.4](#334-unlocked-sessions) |
+| How is a failed deployment rolled back, including its database migration? | The first production deployment |
+| What are the performance targets for the main operations? | Finalizing the [API design](03-api-design.md) |
