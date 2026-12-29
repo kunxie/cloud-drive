@@ -13,6 +13,10 @@ documentation. The links below point to V1.
 | [Data model](v1/04-data-model.md) | Entities, fields, relationships, and data constraints |
 | [Implementation plan](v1/05-implementation-plan.md) | Milestones, dependencies, delivery order, and verification tasks |
 
+Start a new requirements document or system design from its
+[requirements template](templates/01-requirements.md) or
+[system design template](templates/02-system-design.md).
+
 ## Shared writing principles
 
 - **Be concise.** Lead with the decision or behavior. Remove repetition and
