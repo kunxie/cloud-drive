@@ -170,7 +170,7 @@ they are not a pair. The Covers column shows what each AC verifies.
 | 8 | User experience | 8.1 Folder view, 8.2 Sorting and grouping, 8.3 Live updates, 8.4 Responsive layout, 8.5 Browser support |
 | 9 | File safety | 9.1 Content validation, 9.2 Execution prevention, 9.3 Preview isolation, 9.4 Download safety |
 | 10 | Trash and recovery | 10.1 Trash bin |
-| 11 | Backup and disaster recovery | 11.1 Library backup and restore |
+| 11 | Backup and disaster recovery | 11.1 Drive backup and restore |
 
 #### Groups
 

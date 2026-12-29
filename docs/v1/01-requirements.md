@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Status | In Progress |
-| Revision | 0.98 |
+| Revision | 0.99 |
 | Owner | Kun Xie |
 | Last updated | 2026-12-28 |
 
@@ -85,7 +85,7 @@ recovery key safe.
 
 The owner could sign in at a public URL without joining a private network.
 Separately, the service could let other people register and manage their own
-private libraries. Neither capability has a scheduled release.
+private drives. Neither capability has a scheduled release.
 
 ## 5. Functional Requirements
 
@@ -772,11 +772,11 @@ File safety has only non-functional requirements. See [6.9](#69-file-safety).
 
 ### 5.11 Backup and disaster recovery
 
-#### 5.11.1 Library backup and restore
+#### 5.11.1 Drive backup and restore
 
 | ID | Feature | Requirement | &numsp;&numsp;Status&numsp;&numsp; |
 | --- | --- | --- | --- |
-| FR-11.1.1 | Library backup and restore | Automatically back up files and metadata so the owner can restore the library after data loss or corruption, including folder structure and access to protected files. | ![Deferred][deferred] |
+| FR-11.1.1 | Drive backup and restore | Automatically back up files and metadata so the owner can restore the drive after data loss or corruption, including folder structure and access to protected files. | ![Deferred][deferred] |
 
 ## 6. Non-Functional Requirements
 
@@ -809,7 +809,7 @@ non-functional requirements are omitted.
 | NFR-7.1.1 | Confidentiality | Encrypt protected file contents and file and folder names on the owner’s device before transmission. For existing standard items, apply this rule to the protected replacement. Send readable contents or names of a protected item only to complete a removal the owner confirmed under FR-7.1.4. Keep the master password, recovery key, and usable decryption keys off the service and storage provider. | ![Proposed][proposed] |
 | NFR-7.1.2 | Local preview | Decrypt and validate protected previews on the owner’s device. Never persist readable protected previews or thumbnails in browser storage or send them to the service. | ![Proposed][proposed] |
 | NFR-7.1.3 | Failure handling | If a protected upload or a change to protection fails, report the failure and preserve existing originals. Never fall back to a standard upload. | ![Proposed][proposed] |
-| NFR-7.1.4 | Name conflict privacy | Detect name conflicts with protected items even while locked, without giving the service readable protected names. Someone with only a copy of the stored library data must not be able to read a protected name or confirm a guess. | ![Proposed][proposed] |
+| NFR-7.1.4 | Name conflict privacy | Detect name conflicts with protected items even while locked, without giving the service readable protected names. Someone with only a copy of the stored drive data must not be able to read a protected name or confirm a guess. | ![Proposed][proposed] |
 | NFR-7.3.1 | Local password validation | Validate the master password entirely on the owner’s device. Never send the password or any part of a password-derived lookup value to a service for screening. Keep passwords out of logs and analytics. | ![Proposed][proposed] |
 
 ### 6.8 User experience
@@ -827,7 +827,7 @@ non-functional requirements are omitted.
 | NFR-9.1.1 | Untrusted uploads | Treat every upload as untrusted, including owner uploads. Keep archives intact and never label files as malware-free based on upload or preview success. | ![Proposed][proposed] |
 | NFR-9.1.2 | Content validation | Check file contents before preview. A filename extension and a client-supplied content type are insufficient. If the format is uncertain or inconsistent, disable preview. | ![Proposed][proposed] |
 | NFR-9.2.1 | Execution prevention | Neither the service nor the browser interface may run uploaded programs, scripts, macros, or embedded active content. | ![Proposed][proposed] |
-| NFR-9.3.1 | Preview isolation | Preview only validated formats on the [preview list](#supported-formats). Isolate previews so file content cannot read other files, access the owner’s session, or modify the library. | ![Proposed][proposed] |
+| NFR-9.3.1 | Preview isolation | Preview only validated formats on the [preview list](#supported-formats). Isolate previews so file content cannot read other files, access the owner’s session, or modify the drive. | ![Proposed][proposed] |
 | NFR-9.4.1 | Download safety | If preview is unsupported, fails, or cannot be isolated, offer the original as a download attachment without displaying it inline. | ![Proposed][proposed] |
 
 ### Operating constraints
@@ -853,7 +853,7 @@ without acceptance criteria are omitted.
 
 | ID | Given | When | Then | Covers | &numsp;&numsp;Status&numsp;&numsp; |
 | --- | --- | --- | --- | --- | --- |
-| AC-1.1.1 | One device is outside the private network and another is connected but lacks permission for Cloud Drive | Each opens copied links to standard and protected files and folders, then attempts an upload, rename, or move | Access is denied, no private data is disclosed, and the library stays unchanged. | FR-1.1.1, FR-1.2.1, NFR-1.2.1 | ![Proposed][proposed] |
+| AC-1.1.1 | One device is outside the private network and another is connected but lacks permission for Cloud Drive | Each opens copied links to standard and protected files and folders, then attempts an upload, rename, or move | Access is denied, no private data is disclosed, and the drive stays unchanged. | FR-1.1.1, FR-1.2.1, NFR-1.2.1 | ![Proposed][proposed] |
 
 #### 7.1.2 Direct links
 
@@ -1053,7 +1053,7 @@ without acceptance criteria are omitted.
 | AC-7.1.9 | The master password is set and the session is locked | Protect an existing standard file and a standard folder containing both standard and protected items | Both changes succeed without a password prompt. The session stays locked and shows “Locked File” and “Locked Folder” without revealing protected details. After unlocking, the owner can verify that every descendant is protected. | FR-7.1.1, FR-7.1.2, FR-7.2.1 | ![Proposed][proposed] |
 | AC-7.1.10 | Two unlocked devices show a standard folder with nested standard and protected items | Add protection on one device while checking the folder on the other. Force a failure midway, reload both devices, then retry successfully. | Neither device sees a partial change. After failure, the owner sees an error and each item retains its original protection setting. On success, the folder and all descendants become protected together. | FR-7.1.2, FR-7.1.6, NFR-7.1.3 | ![Proposed][proposed] |
 | AC-7.1.11 | Two unlocked devices show a protected folder at the root with nested contents | Confirm removal of folder protection on one device while checking the folder on the other. Force a failure midway, reload both devices, then retry successfully. | Both devices show the folder and all descendants as protected until removal succeeds. The failure is reported. On success, only the selected folder becomes standard. | FR-7.1.4, FR-7.1.6, NFR-7.1.3 | ![Proposed][proposed] |
-| AC-7.1.12 | A folder contains a protected file whose name is known to the tester | While locked, try to create a standard folder with that name and inspect the service response. Separately, use only a copy of the stored library data to try to read or confirm the name. | The conflict shows only the FC-3.1.10 message. The response reveals nothing else about the conflicting item. The copied data neither reveals the name nor confirms the guess. | FC-3.1.4, FC-3.1.10, NFR-7.1.4 | ![Proposed][proposed] |
+| AC-7.1.12 | A folder contains a protected file whose name is known to the tester | While locked, try to create a standard folder with that name and inspect the service response. Separately, use only a copy of the stored drive data to try to read or confirm the name. | The conflict shows only the FC-3.1.10 message. The response reveals nothing else about the conflicting item. The copied data neither reveals the name nor confirms the guess. | FC-3.1.4, FC-3.1.10, NFR-7.1.4 | ![Proposed][proposed] |
 | AC-7.1.13 | The master password is set, the session is locked, and a standard file and a protected folder share a parent folder | Try to move the file into the protected folder and cancel the unlock prompt. Retry and unlock with the master password. In a separate trial, protect the file in place while locked. | Canceling leaves the file standard and in its original location. After unlocking, the owner can see the destination’s name and complete the move, and the file becomes protected. Protecting the file in place succeeds without a password prompt and the session stays locked. | FR-2.2.1, FR-7.1.1, FR-7.1.2, FR-7.1.5 | ![Proposed][proposed] |
 
 #### 7.7.2 Session lock
@@ -1086,7 +1086,7 @@ without acceptance criteria are omitted.
 | ID | Given | When | Then | Covers | &numsp;&numsp;Status&numsp;&numsp; |
 | --- | --- | --- | --- | --- | --- |
 | AC-7.3.1 | The owner forgot the master password | On a new authorized device the owner tries an invalid recovery key, then resets the password with the current key | The invalid key fails. The reset issues a new key, invalidates the previous key, and allows a byte-identical download using the new password. | FR-7.4.1, FR-7.3.2, NFR-6.1.1 | ![Proposed][proposed] |
-| AC-7.3.2 | The status is “Not set” | The owner uploads a standard file, then separately tries each first-use action in FR-7.3.1 and cancels setup | The standard upload succeeds. Each protected action waits for setup. Cancellation leaves the status and library unchanged. | FR-7.3.1 | ![Proposed][proposed] |
+| AC-7.3.2 | The status is “Not set” | The owner uploads a standard file, then separately tries each first-use action in FR-7.3.1 and cancels setup | The standard upload succeeds. Each protected action waits for setup. Cancellation leaves the status and drive unchanged. | FR-7.3.1 | ![Proposed][proposed] |
 | AC-7.3.3 | The owner starts setup for a protected upload | They try mismatched entries and a weak password, then enter a valid password twice and complete setup | Each rejection explains the error and leaves the upload pending. After setup, the upload can proceed. The status remains “Set” after locking. | FR-7.3.1, FR-7.3.2 | ![Proposed][proposed] |
 | AC-7.3.4 | The session is unlocked and protected files exist | The owner tries changing the password without a recovery key, then with the current key and mismatched passwords, then with the same key and matching valid entries | Both failures leave the password and key unchanged. Success replaces the key and automatically locks the session. The old password fails and the new password unlocks byte-identical downloads. | FR-7.4.1, FR-7.3.2, FR-7.2.3, NFR-6.1.1 | ![Proposed][proposed] |
 | AC-7.3.5 | Setup, change, and reset each have valid prerequisites | In each flow, submit matching, unlisted passwords of 14, 15, 128, and 129 code points, then mismatched entries | Only the matching 15 and 128 cases pass. Rejections explain the reason without echoing the password or changing credentials. | FC-7.3.1, FC-7.3.4, FR-7.3.2 | ![Proposed][proposed] |
@@ -1176,7 +1176,7 @@ without acceptance criteria are omitted.
 
 | ID | Given | When | Then | Covers | &numsp;&numsp;Status&numsp;&numsp; |
 | --- | --- | --- | --- | --- | --- |
-| AC-9.3.1 | A test PDF contains embedded actions | The owner requests a preview | The app isolates the preview or offers download only. No embedded action runs, no other file or session data is exposed, and the library stays unchanged. | NFR-9.2.1, NFR-9.3.1, NFR-9.4.1 | ![Proposed][proposed] |
+| AC-9.3.1 | A test PDF contains embedded actions | The owner requests a preview | The app isolates the preview or offers download only. No embedded action runs, no other file or session data is exposed, and the drive stays unchanged. | NFR-9.2.1, NFR-9.3.1, NFR-9.4.1 | ![Proposed][proposed] |
 
 ## 8. Open Questions
 
@@ -1192,6 +1192,7 @@ points to the full rules, which take precedence over the summary here.
 | Term | Meaning | Rules |
 | --- | --- | --- |
 | **Owner** | The only user of Cloud Drive in V1. | FR-1.1.1 |
+| **Drive** | All files and folders that belong to one owner, with their names, structure, and settings. V1 has one drive. Cloud Drive is the product. | – |
 | **Private network** | The restricted network that a device must join to reach Cloud Drive. | FR-1.1.1 |
 | **Direct link** | The address of one file or folder in Cloud Drive. | FR-1.2.1 through FR-1.2.3 |
 | **Browser session** | All Cloud Drive tabs in one browser profile on one device. | [5.7.2](#572-session-lock) |

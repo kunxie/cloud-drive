@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Status | Draft |
-| Revision | 0.1 |
+| Revision | 0.2 |
 | Owner | Kun Xie |
 | Last updated | 2026-12-28 |
 
@@ -72,7 +72,7 @@ flowchart TD
 | Terraform and GitHub Actions | Repeatable infrastructure and tested deployments | – | Decided |
 | Send file traffic through the application | Keeps file access inside the private network | **Direct browser links to S3:** they would work outside the private network (FR-1.1.1). | Proposed |
 | Server-Sent Events for live updates | Pages only need to receive notifications. Changes still go through the API. | – | Proposed |
-| Encryption in the browser with one library key pair | A locked session can protect items without being able to read them | – | Proposed |
+| Encryption in the browser with one drive key pair | A locked session can protect items without being able to read them | – | Proposed |
 
 ## 3. Detailed Design
 
@@ -352,25 +352,25 @@ finalizing the file format.
   protected items. Locked sessions must not receive these sizes (FR-7.2.1).
 - Old database backups contain older wrapped keys. Someone with such a
   backup and the matching old password or recovery key could still open the
-  library. Expire backups on a schedule and never restore old credentials.
+  drive. Expire backups on a schedule and never restore old credentials.
 
 #### 3.3.1 Keys
 
 **Status:** Proposed<br>
 **Covers:** FR-4.6.1, FR-7.1.1, FR-7.3.1, FR-7.4.1, NFR-7.1.1
 
-Each protected item has its own key. A library key pair wraps those keys, so
+Each protected item has its own key. A drive key pair wraps those keys, so
 a locked session can protect an item but cannot read one.
 
 | Key | Purpose | Where it is kept |
 | --- | --- | --- |
-| Library public key | Lets a locked session protect items | Service, readable |
-| Library private key | Opens every item key | Service, wrapped twice, once by the master password and once by the recovery key |
-| Item key | Encrypts one item’s name, metadata, and contents | Service, wrapped by the library public key |
+| Drive public key | Lets a locked session protect items | Service, readable |
+| Drive private key | Opens every item key | Service, wrapped twice, once by the master password and once by the recovery key |
+| Item key | Encrypts one item’s name, metadata, and contents | Service, wrapped by the drive public key |
 
 **How it works**
 
-- Create the library key pair in the browser during setup.
+- Create the drive key pair in the browser during setup.
 - Generate a random key for each item. Derive separate keys from it for
   contents and metadata.
 - Derive the password wrapping key with Argon2id and a random salt, using
@@ -380,7 +380,7 @@ a locked session can protect an item but cannot read one.
 - Generate the recovery key randomly with 120 bits, which fits the
   24-character format in the [recovery key dialog](01-requirements.md#recovery-key-dialog).
 - Use AES-256-GCM for contents, metadata, and wrapped keys, and P-256 key
-  agreement for the library key pair. Both are built into browsers.
+  agreement for the drive key pair. Both are built into browsers.
 
 #### 3.3.2 Key operations
 
@@ -512,7 +512,7 @@ at once.
    (FR-4.5.2), place its [locks](#321-exclusive-and-shared-locks), and
    reserve any destination name. Hold them through the resume window.
 2. Encrypt files on the owner’s device and store the results as staged
-   copies that never appear in the library. Record each completed file so
+   copies that never appear in the drive. Record each completed file so
    that a resumed conversion can skip it.
 3. When every staged copy is complete, recheck that the conversion is still
    active, then switch all affected items and any move in one transaction.
@@ -579,12 +579,12 @@ device and stage a readable copy, then switch in the same way.
 
 **Future accounts**
 
-- V1 stays private. Keep library ownership explicit, and resolve the current
+- V1 stays private. Keep drive ownership explicit, and resolve the current
   owner in one place that every operation uses.
 - A future version can then add sign-in and a public entry point without
   changing file, folder, or encryption logic. A public URL must still
-  require authorization for every library operation, and each new account
-  should start with its own private library.
+  require authorization for every drive operation, and each new account
+  should start with its own private drive.
 
 ### 4.3 Deployment
 
@@ -619,7 +619,7 @@ open protected files.
   RDS instance and its backups are deleted. Keep exports for 30 days.
 - Test a restore from each before storing irreplaceable files.
 
-This is an operating safeguard. Full library backup and restore remains
+This is an operating safeguard. Full drive backup and restore remains
 deferred (FR-11.1.1).
 
 ### 4.6 Cost
