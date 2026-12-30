@@ -3,9 +3,9 @@
 | Field | Value |
 | --- | --- |
 | Status | In Progress |
-| Revision | 0.100 |
+| Revision | 0.101 |
 | Owner | Kun Xie |
-| Last updated | 2026-12-28 |
+| Last updated | 2026-12-30 |
 
 ## 1. Overview
 
@@ -257,7 +257,7 @@ all affected descendants.
 | --- | --- | --- | --- |
 | FR-2.3.1 | Permanent deletion | Selecting Delete opens a confirmation dialog warning that deletion cannot be undone. For a folder, the warning covers all files and subfolders at every level. Canceling or dismissing the dialog leaves everything unchanged. | ![Proposed][proposed] |
 | FR-2.3.2 | Protected deletion | If the selection or any descendant is protected, the current browser session must be unlocked at confirmation. If locked, prompt for the master password before showing the confirmation dialog. A failed or canceled unlock leaves the entire selection unchanged. | ![Proposed][proposed] |
-| FR-2.3.3 | All-or-nothing deletion | After confirmation, permanently delete the selected item and all its descendants together. No device may see a partially deleted folder. If deletion fails, report the failure and leave the entire selection intact and unchanged. | ![Proposed][proposed] |
+| FR-2.3.3 | All-or-nothing deletion | After confirmation, remove the entire selection from the drive in one step. Report success as soon as all items and descendants are inaccessible and their storage cleanup is scheduled. If either step fails, report failure and leave everything intact. Permanently remove stored contents in the background, retrying after failures or restarts until cleanup succeeds. Cleanup delays never restore access or prevent name reuse. | ![Proposed][proposed] |
 
 #### 5.2.4 Locks and concurrency
 
@@ -893,7 +893,8 @@ without acceptance criteria are omitted.
 | AC-2.3.3 | The session is locked and the target is a protected file, a protected folder, or a standard folder with a protected descendant | For each target the owner selects Delete, tries a wrong password, then cancels the unlock prompt | No confirmation dialog opens. Nothing is deleted, including standard siblings inside the target. | FR-2.3.2, FR-7.2.1 | ![Proposed][proposed] |
 | AC-2.3.4 | The session is locked and a standard folder contains both standard and protected files | The owner selects Delete for the folder, unlocks with the master password, cancels confirmation, then retries and confirms while unlocked | Cancel preserves every item. The retry requires only confirmation and deletes the folder and all its contents. | FR-2.3.1, FR-2.3.2, FR-2.3.3, FR-7.2.1 | ![Proposed][proposed] |
 | AC-2.3.5 | A deletion confirmation includes a protected item | The session locks before the owner confirms | Nothing is deleted until the owner unlocks again and confirms. | FR-2.3.2, FR-7.2.2 | ![Proposed][proposed] |
-| AC-2.3.6 | Two unlocked devices can browse a folder containing nested standard and protected items | Confirm deletion on one device and force a failure midway while browsing on the other. Reload both devices and download every file. | The initiating device reports failure. Neither device ever shows a partial deletion. All names, paths, and protection settings remain unchanged, and each download matches the original bytes. | FR-2.3.2, FR-2.3.3, NFR-6.1.1 | ![Proposed][proposed] |
+| AC-2.3.6 | Two unlocked devices can browse a folder containing nested standard and protected items | Confirm deletion on one device and force a failure while scheduling cleanup, before deletion takes effect. Browse on the other device. Reload both devices and download every file. | The initiating device reports failure. Neither device ever shows a partial deletion. All names, paths, and protection settings remain unchanged, and each download matches the original bytes. | FR-2.3.2, FR-2.3.3, NFR-6.1.1 | ![Proposed][proposed] |
+| AC-2.3.7 | A folder contains several files and background cleanup is paused | Delete the folder. Check the drive and old links from another device, then recreate the same paths with new files. Interrupt cleanup after one file, restart the service, and allow retries. | Deletion succeeds before cleanup starts. The entire folder disappears and old links stop working. All original stored contents are eventually removed. Replacement files remain accessible and unchanged. | FR-2.3.3, FR-2.1.1 | ![Proposed][proposed] |
 
 #### 7.2.4 Locks and concurrency
 

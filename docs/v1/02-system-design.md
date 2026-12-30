@@ -3,9 +3,9 @@
 | Field | Value |
 | --- | --- |
 | Status | Draft |
-| Revision | 0.10 |
+| Revision | 0.11 |
 | Owner | Kun Xie |
-| Last updated | 2026-12-29 |
+| Last updated | 2026-12-30 |
 
 This document explains how Cloud Drive meets the
 [V1 requirements](01-requirements.md). Endpoint details belong in the
@@ -253,6 +253,32 @@ without exposing names or paths.
 - After network authorization, return HTTP 404 with the standard error page
   for a missing item or an old path version.
 - Reusing a path never reactivates an old link.
+
+#### 3.1.6 Permanent deletion
+
+**Status:** Decided<br>
+**Covers:** [FR-2.3.3](01-requirements.md#523-deletion)
+
+Deletion takes effect when the entire selection leaves the drive. Storage
+cleanup runs asynchronously.
+
+**Proposed implementation**
+
+1. After confirmation, verify the deletion lock. In one PostgreSQL
+   transaction, record durable cleanup tasks for the original S3 object
+   IDs, remove the selected metadata and descendants, and record the
+   change notification. Roll back all three on failure.
+2. Report success after commit. All drive reads, including direct links,
+   now treat the items as missing. Release the lock and names immediately.
+3. A background worker deletes objects by their original IDs, never by
+   path. Mark each task complete only after confirming the object is gone.
+   Treat an already absent object as success so retries are safe.
+
+**When things fail**
+
+Resume unfinished tasks after a restart. Retry failed deletions with
+backoff and alert on persistent failures. Never undo a committed deletion
+because cleanup failed.
 
 ### 3.2 Locks and live updates
 
