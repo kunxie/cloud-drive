@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Status | In Progress |
-| Revision | 0.99 |
+| Revision | 0.100 |
 | Owner | Kun Xie |
 | Last updated | 2026-12-28 |
 
@@ -1195,8 +1195,8 @@ points to the full rules, which take precedence over the summary here.
 | **Drive** | All files and folders that belong to one owner, with their names, structure, and settings. V1 has one drive. Cloud Drive is the product. | – |
 | **Private network** | The restricted network that a device must join to reach Cloud Drive. | FR-1.1.1 |
 | **Direct link** | The address of one file or folder in Cloud Drive. | FR-1.2.1 through FR-1.2.3 |
-| **Browser session** | All Cloud Drive tabs in one browser profile on one device. | [5.7.2](#572-session-lock) |
-| **Session lock** | The state in which a browser session hides protected items until the owner enters the master password. | FR-7.2.1, FR-7.2.2 |
+| **Browser session** | All Cloud Drive tabs in one browser profile on one device. | [Browser session behavior](#browser-session-behavior) |
+| **Session lock** | The state in which a browser session hides protected items until the owner enters the master password. | [5.7.2](#572-session-lock), FR-7.2.1, FR-7.2.2 |
 | **Inactivity timer** | The countdown to an automatic session lock when the owner stops interacting. | FR-7.2.2, [Inactivity timer](#inactivity-timer) |
 | **Grace period** | The short wait before a session locks after its last tab closes. | FC-7.2.1 |
 
