@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Status | Draft |
-| Revision | 0.5 |
+| Revision | 0.6 |
 | Owner | Kun Xie |
 | Last updated | 2026-12-29 |
 
@@ -50,7 +50,7 @@ flowchart TD
 | --- | --- | --- |
 | Web interface | React and TypeScript, built with Vite | Encryption, previews, and session state in the browser |
 | Private access | Tailscale, with Tailscale Serve on the host | Keep the app off the public internet and provide HTTPS |
-| Application | Java 21 and Spring Boot, in one container | Web interface delivery, API, live updates, and scheduled cleanup |
+| Application | Java 25 and Spring Boot 4.2, in one container | Web interface delivery, API, live updates, and scheduled cleanup |
 | Compute | Amazon ECS on one EC2 instance | Run and replace the application container |
 | Metadata | Amazon RDS for PostgreSQL | Folder structure, locks, transfers, and wrapped keys |
 | File bucket | Amazon S3 | Standard and encrypted file contents |
@@ -66,10 +66,12 @@ flowchart TD
 | RDS automated backups, kept for 30 days | Restore to a point in time with no export job to maintain | **Daily exports to an S3 backup bucket:** more to build and monitor. They would add a copy that can be restored outside AWS, which can be exported by hand if needed. | Decided |
 | Amazon S3 for file contents | Durable storage with multipart uploads | – | Decided |
 | Tailscale for private access | Keeps the app off the public internet | **AWS Client VPN:** its [hourly endpoint charge](https://aws.amazon.com/vpn/pricing/) exceeds the budget by itself. | Decided |
-| Java 21 and Spring Boot, as one application | One service handles requests and scheduled cleanup | – | Decided |
+| Latest Spring Boot release and latest Java LTS release, as one application | One service handles requests and scheduled cleanup. Starting on current versions gives the longest support. See [4.7](#47-dependencies). | **Spring Boot 3.x:** free support ended in June 2026. **Java 21:** still supported, but for a shorter time than Java 25. | Decided |
 | Single-page app with React, TypeScript, and Vite | Encryption, previews, and session state run in the browser. The build produces static files that the application serves from the same container. | **Next.js:** its main benefit is rendering pages on a server, which a private app for one owner does not need. It would normally add a second server to the instance. | Decided |
 | React Router for pages and links, and TanStack Query for server data | Every item needs its own link (FR-1.2.3), and a live update can mark a folder’s data as outdated so that it reloads | **A separate state library, such as Redux:** little state remains beyond server data. | Decided |
-| Serve all scripts from the application and keep dependencies few | The page handles the master password and keys, so any included code could read them | **Loading scripts from other sites:** a compromised site could steal keys. | Proposed |
+| Testcontainers with PostgreSQL and S3Mock for tests and local development | Tests run against real PostgreSQL, with one setup for laptops and GitHub Actions | **H2 in-memory database:** could hide PostgreSQL-specific bugs in locks and transactions. **MinIO** and **LocalStack:** see [4.7](#47-dependencies). | Decided |
+| Use established, actively maintained libraries, checked under the [dependency policy](#47-dependencies) | They solve common problems more reliably than custom code | **Custom code:** only when no suitable library exists. | Decided |
+| Serve all scripts from the application | The page handles the master password and keys, so any included code could read them | **Loading scripts from other sites:** a compromised site could steal keys. | Decided |
 | Terraform and GitHub Actions | Repeatable infrastructure and tested deployments | – | Decided |
 | Send file traffic through the application | Keeps file access inside the private network | **Direct browser links to S3:** they would work outside the private network (FR-1.1.1). | Proposed |
 | Server-Sent Events for live updates | Pages only need to receive notifications. Changes still go through the API. | – | Proposed |
@@ -540,13 +542,17 @@ device and stage a readable copy, then switch in the same way.
 
 | Environment | Where it runs | Data |
 | --- | --- | --- |
-| Local development | Containers on the developer’s computer, with Postgres and an S3-compatible store | Test files only |
+| Local development | Containers on the developer’s computer, with PostgreSQL and S3Mock | Test files only |
 | Automated tests | Temporary containers in GitHub Actions | Generated test data |
 | Production | AWS `us-east-1` | The owner’s files |
 
 - Production is the only permanent AWS environment. For risky changes, such
   as a major database upgrade, create a temporary copy of the infrastructure
   with Terraform, use test data, and delete it afterward.
+- Use [Testcontainers](https://testcontainers.com/) to start PostgreSQL and
+  S3Mock for automated tests and local development. Run the same Flyway
+  migrations as production, and use the same PostgreSQL major version as RDS.
+- Test features that belong to AWS, such as RDS backups and restores, on AWS.
 - Start with a `t4g.small` instance (2 GB of memory) for the application and
   a `db.t4g.micro` database without a standby. Measure memory use in stage 1
   and resize if needed. A database failure interrupts service until AWS
@@ -646,6 +652,40 @@ in the AWS Pricing Calculator before creating resources.
 - Each additional 100 GB of files costs about $2.30 per month. About 400 GB
   reaches the top of the budget during the trial.
 - Review the budget and hosting choices before the trial ends.
+
+### 4.7 Dependencies
+
+**Status:** Decided
+
+Before adding a dependency, check that it:
+
+- is not archived and has had a release in the past year
+- has a license that allows this use
+- is supported for at least another year, if it publishes support dates
+- can be replaced without redesigning the system
+
+Repeat the check at the start of each delivery stage and before release.
+Use Dependabot to propose updates and report known vulnerabilities. It does
+not reliably show that a project has been abandoned.
+
+Checked on 2026-12-29. Dates come from [endoflife.date](https://endoflife.date/).
+
+| Dependency | Version | Supported until |
+| --- | --- | --- |
+| Spring Boot | 4.2, the latest release | December 2027 |
+| Java | 25, the latest LTS release | At least October 2032 |
+| PostgreSQL on RDS | 18 | February 2031 |
+| React, Vite, React Router, TanStack Query | Latest stable | No fixed date |
+| Terraform, Flyway, Tailscale | Latest stable | No fixed date |
+| Testcontainers, for tests | Latest stable | No fixed date |
+| [S3Mock](https://github.com/adobe/S3Mock), for local development and tests | Latest stable | No fixed date |
+
+- Move to each new Spring Boot release before support for the current one
+  ends. Move to a new Java LTS release once Spring Boot supports it.
+- S3Mock imitates S3 and may behave differently, so also run a small set of
+  tests against Amazon S3 before each release.
+- **MinIO** and **LocalStack** were rejected for local S3 because their open
+  source repositories are archived.
 
 ## 5. Risks and Prototypes
 
