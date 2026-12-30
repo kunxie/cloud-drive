@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Status | Draft |
-| Revision | 0.8 |
+| Revision | 0.9 |
 | Owner | Kun Xie |
 | Last updated | 2026-12-29 |
 
@@ -74,7 +74,7 @@ flowchart TD
 | Serve all scripts from the application | The page handles the master password and keys, so any included code could read them | **Loading scripts from other sites:** a compromised site could steal keys. | Decided |
 | Terraform and GitHub Actions | Repeatable infrastructure and tested deployments | – | Decided |
 | Send all file traffic through the application | Keeps file access inside the private network (FR-1.1.1), and lets the application see when each transfer starts and ends | **Presigned S3 URLs:** they work for anyone who has the link, and S3 would have to accept requests from the public internet. Reconsider them if the drive becomes public. | Decided |
-| Server-Sent Events for live updates | Pages only need to receive notifications. Changes still go through the API. It is a web standard that needs no extra service. | **Polling:** updates arrive late, and most requests are wasted. **WebSockets:** two-way messages are not needed. | Decided |
+| Server-Sent Events for live updates, with one connection per browser session | Pages only need to receive notifications. Changes still go through the API. It is a web standard that needs no extra service. Sharing one connection avoids the browser’s limit of about six per site over HTTP/1.1. | **Polling:** updates arrive late, and most requests are wasted. **WebSockets:** two-way messages are not needed. | Decided |
 | Client-side encryption for protected items | A copy of the stored data reveals no protected contents or names (NFR-7.1.1) | **Server-side encryption only:** simpler, and allows thumbnails and search, but the service would handle readable files and keys. | Decided |
 | One drive key pair | A locked session can protect items without being able to read them | – | Proposed |
 
@@ -298,22 +298,33 @@ change based on an outdated view, even after the other lock is released.
 **Status:** Proposed<br>
 **Covers:** FR-5.5.1, FR-5.5.2, FR-7.2.3, FR-7.2.6, FR-7.4.6, FR-8.3.1, FR-8.3.2
 
-Each open page subscribes to the owner’s stream of Server-Sent Events (SSE)
-through the same private access checks as the API. A notification prompts
-the page to fetch the current state.
+Each browser session keeps one Server-Sent Events (SSE) connection to the
+owner’s stream, through the same private access checks as the API. All tabs
+in the session share it. A notification prompts each page to fetch the
+current state.
+
+```mermaid
+flowchart LR
+    app["Application"] -->|One SSE connection| worker["Shared worker"]
+    worker --> tab1["Tab 1"]
+    worker --> tab2["Tab 2"]
+    worker --> tab3["Tab 3"]
+```
 
 **How it works**
 
-1. Record a notification in the same transaction as each shared state
-   change. After commit, deliver it to every connected page, including the
-   one that made the change.
-2. Include a sequence number, change type, and opaque identifiers for the
+1. Hold the connection in a [shared worker](https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker),
+   which passes each notification to every open tab.
+2. Record a notification in the same transaction as each shared state
+   change. After commit, deliver it to every connected session, including
+   the one that made the change.
+3. Include a sequence number, change type, and opaque identifiers for the
    affected resources, including both parents of a move. Omit names, paths,
    file contents, and secrets.
-3. Refresh affected views in place using the receiving session’s
+4. Refresh affected views in place using the receiving session’s
    permissions. Keep ordinary session lock and unlock actions local to the
    browser session.
-4. Apply a password change or reset across sessions under FR-7.2.3 before
+5. Apply a password change or reset across sessions under FR-7.2.3 before
    rendering protected data.
 
 **Open previews**
@@ -340,7 +351,7 @@ the page to fetch the current state.
 
 | Failure | What the system does |
 | --- | --- |
-| Only the event stream disconnects | Reconnect, and check reachability with an uncached API request. This alone does not trigger [FR-7.2.6](01-requirements.md#connectivity-loss-and-recovery). |
+| Only the event stream disconnects | Reconnect, and check reachability with an uncached API request. This alone does not trigger [FR-7.2.6](01-requirements.md#connectivity-loss-and-recovery), and does not mean that every tab has closed (FC-7.2.1). |
 | Loss of connectivity is confirmed | Lock the session locally across tabs without waiting for the server. On reconnect, refresh password status and session state before accepting an unlock attempt. |
 | The page connects, reconnects, resumes, or finds a sequence gap | Refresh session state and visible resources. Buffer notifications during the refresh, then process those newer than the snapshot. |
 | Notifications repeat or responses arrive late | Ignore duplicates and discard stale responses. |
@@ -699,7 +710,7 @@ finalizing the design.
 | --- | --- | --- | --- |
 | iPhone and iPad may run out of memory or stop early when saving a large protected file (FC-6.1.1). | **Large protected download:** save a protected 10 GiB file on each device. | Lower the file size limit (FC-3.2.2) for all files. | Not started |
 | The browser’s own player may not play or seek a protected video (FC-5.2.1). | **Protected video preview:** play and seek a protected 500 MiB video on every device. | Lower the video preview limit for all files. | Not started |
-| Several open tabs may use up the browser’s connection limit, because each keeps an event stream open. Browsers usually allow six connections per site over HTTP/1.1. | **Live update connections:** check whether Tailscale Serve uses HTTP/2, then open more than six tabs and use the drive in each. | Share one event stream between the tabs. | Not started |
+| A shared worker may stop or miss notifications when iPhone or iPad suspends the browser (FR-8.3.2). | **Shared event stream:** open several tabs, suspend and resume the browser, and check that every tab becomes current. | Open the event stream in one tab and pass notifications to the others. | Not started |
 | A session may not survive a refresh, or may not lock on time after closing, crashing, or suspension (FC-7.2.1). | **Session refresh:** try each case on every device. | Revisit the grace period with the owner. | Not started |
 
 ## 6. Open Questions
