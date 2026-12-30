@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Status | Draft |
-| Revision | 0.6 |
+| Revision | 0.7 |
 | Owner | Kun Xie |
 | Last updated | 2026-12-29 |
 
@@ -73,7 +73,7 @@ flowchart TD
 | Use established, actively maintained libraries, checked under the [dependency policy](#47-dependencies) | They solve common problems more reliably than custom code | **Custom code:** only when no suitable library exists. | Decided |
 | Serve all scripts from the application | The page handles the master password and keys, so any included code could read them | **Loading scripts from other sites:** a compromised site could steal keys. | Decided |
 | Terraform and GitHub Actions | Repeatable infrastructure and tested deployments | – | Decided |
-| Send file traffic through the application | Keeps file access inside the private network | **Direct browser links to S3:** they would work outside the private network (FR-1.1.1). | Proposed |
+| Send all file traffic through the application | Keeps file access inside the private network (FR-1.1.1), and lets the application see when each transfer starts and ends | **Presigned S3 URLs:** they work for anyone who has the link, and S3 would have to accept requests from the public internet. Reconsider them if the drive becomes public. | Decided |
 | Server-Sent Events for live updates | Pages only need to receive notifications. Changes still go through the API. | – | Proposed |
 | Client-side encryption for protected items | A copy of the stored data reveals no protected contents or names (NFR-7.1.1) | **Server-side encryption only:** simpler, and allows thumbnails and search, but the service would handle readable files and keys. | Decided |
 | One drive key pair | A locked session can protect items without being able to read them | – | Proposed |
@@ -156,6 +156,9 @@ sequenceDiagram
 
 - All file traffic uses the instance’s network and processor. In return, no
   file link works outside the private network.
+- The `t4g.small` [baseline network speed](https://docs.aws.amazon.com/ec2/latest/instancetypes/gp.html)
+  is 0.128 Gbps, with bursts up to 5 Gbps. At the baseline, a 10 GiB file
+  takes at least 11 minutes. Measure transfer speed in stage 1.
 
 #### 3.1.3 Abandoned upload cleanup
 
