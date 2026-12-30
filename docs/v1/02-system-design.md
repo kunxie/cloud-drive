@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Status | Draft |
-| Revision | 0.9 |
+| Revision | 0.10 |
 | Owner | Kun Xie |
 | Last updated | 2026-12-29 |
 
@@ -75,6 +75,7 @@ flowchart TD
 | Terraform and GitHub Actions | Repeatable infrastructure and tested deployments | – | Decided |
 | Send all file traffic through the application | Keeps file access inside the private network (FR-1.1.1), and lets the application see when each transfer starts and ends | **Presigned S3 URLs:** they work for anyone who has the link, and S3 would have to accept requests from the public internet. Reconsider them if the drive becomes public. | Decided |
 | Server-Sent Events for live updates, with one connection per browser session | Pages only need to receive notifications. Changes still go through the API. It is a web standard that needs no extra service. Sharing one connection avoids the browser’s limit of about six per site over HTTP/1.1. | **Polling:** updates arrive late, and most requests are wasted. **WebSockets:** two-way messages are not needed. | Decided |
+| Heartbeats to detect interrupted uploads and conversions | A browser that crashes or loses power cannot report it. Without detection, its upload would block new ones. | **Relying on a message when the page closes:** it is never sent after a crash, power loss, or lost connection. | Decided |
 | Client-side encryption for protected items | A copy of the stored data reveals no protected contents or names (NFR-7.1.1) | **Server-side encryption only:** simpler, and allows thumbnails and search, but the service would handle readable files and keys. | Decided |
 | One drive key pair | A locked session can protect items without being able to read them | – | Proposed |
 
@@ -142,14 +143,21 @@ sequenceDiagram
    operation that makes it visible.
 4. Track each upload’s start time, state, and resume deadline. A successful
    resume returns the upload to active status and clears the old deadline.
+5. While an upload is active, the page sends a heartbeat every 15 seconds.
+   The service records when it last received a heartbeat or file data. After
+   60 seconds without either, treat the upload as interrupted and count the
+   resume window from that last contact. Both intervals are configurable.
+6. Check the last contact time whenever the upload’s state matters, such as
+   when another upload starts, instead of waiting for a scheduled job.
 
 **When things fail**
 
 | Failure | What the system does |
 | --- | --- |
 | The connection drops or the application restarts | Keep the reservation and shared lock. Resume from the last completed part before the deadline. |
-| The page is reloaded or closed | End the upload immediately if the page reports it, and otherwise by the resume deadline. |
-| The browser disappears without reporting it | The upload still looks active, which would block new uploads, folder changes, and cleanup. The detection method is an [open question](#6-open-questions). |
+| The page is reloaded or closed | The page sends a closing message, and the upload ends immediately. If the message is lost, the upload ends by the resume deadline. |
+| The browser crashes, the device loses power, or iPhone or iPad suspends the page | Heartbeats stop, so the upload becomes interrupted after 60 seconds. It resumes if the same page returns in time. The owner can also cancel it from another device (FR-4.4.1) to start a new upload sooner. |
+| A slow connection delays heartbeats | The upload may be marked interrupted too early. The next heartbeat or data before the deadline makes it active again, and no data is lost. |
 | The upload is canceled or fails permanently | Release the name and shared lock without waiting for cleanup. No resume window applies. |
 
 **Trade-offs**
@@ -526,9 +534,10 @@ at once.
 **How it works**
 
 1. Track each conversion with the same active, resumable, and ended states
-   as an upload. In one atomic operation, claim the single upload slot
-   (FR-4.5.2), place its [locks](#321-exclusive-and-shared-locks), and
-   reserve any destination name. Hold them through the resume window.
+   as an upload, including its [heartbeats](#312-upload). In one atomic
+   operation, claim the single upload slot (FR-4.5.2), place its
+   [locks](#321-exclusive-and-shared-locks), and reserve any destination
+   name. Hold them through the resume window.
 2. Encrypt files on the owner’s device and store the results as staged
    copies that never appear in the drive. Record each completed file so
    that a resumed conversion can skip it.
@@ -717,7 +726,6 @@ finalizing the design.
 
 | Question | Needed before |
 | --- | --- |
-| How does the service detect that a browser disappeared during an upload or conversion without reporting it? | Building resumable uploads |
 | How are previews isolated so that file contents cannot reach the session or other files (NFR-9.3.1)? | Building previews |
 | Where does the service keep session secrets, and should unlocked sessions survive a deployment? | Finalizing [3.3.4](#334-unlocked-sessions) |
 | How is a failed deployment rolled back, including its database migration? | The first production deployment |
