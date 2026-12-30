@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Status | Draft |
-| Revision | 0.7 |
+| Revision | 0.8 |
 | Owner | Kun Xie |
 | Last updated | 2026-12-29 |
 
@@ -74,7 +74,7 @@ flowchart TD
 | Serve all scripts from the application | The page handles the master password and keys, so any included code could read them | **Loading scripts from other sites:** a compromised site could steal keys. | Decided |
 | Terraform and GitHub Actions | Repeatable infrastructure and tested deployments | – | Decided |
 | Send all file traffic through the application | Keeps file access inside the private network (FR-1.1.1), and lets the application see when each transfer starts and ends | **Presigned S3 URLs:** they work for anyone who has the link, and S3 would have to accept requests from the public internet. Reconsider them if the drive becomes public. | Decided |
-| Server-Sent Events for live updates | Pages only need to receive notifications. Changes still go through the API. | – | Proposed |
+| Server-Sent Events for live updates | Pages only need to receive notifications. Changes still go through the API. It is a web standard that needs no extra service. | **Polling:** updates arrive late, and most requests are wasted. **WebSockets:** two-way messages are not needed. | Decided |
 | Client-side encryption for protected items | A copy of the stored data reveals no protected contents or names (NFR-7.1.1) | **Server-side encryption only:** simpler, and allows thumbnails and search, but the service would handle readable files and keys. | Decided |
 | One drive key pair | A locked session can protect items without being able to read them | – | Proposed |
 
@@ -699,6 +699,7 @@ finalizing the design.
 | --- | --- | --- | --- |
 | iPhone and iPad may run out of memory or stop early when saving a large protected file (FC-6.1.1). | **Large protected download:** save a protected 10 GiB file on each device. | Lower the file size limit (FC-3.2.2) for all files. | Not started |
 | The browser’s own player may not play or seek a protected video (FC-5.2.1). | **Protected video preview:** play and seek a protected 500 MiB video on every device. | Lower the video preview limit for all files. | Not started |
+| Several open tabs may use up the browser’s connection limit, because each keeps an event stream open. Browsers usually allow six connections per site over HTTP/1.1. | **Live update connections:** check whether Tailscale Serve uses HTTP/2, then open more than six tabs and use the drive in each. | Share one event stream between the tabs. | Not started |
 | A session may not survive a refresh, or may not lock on time after closing, crashing, or suspension (FC-7.2.1). | **Session refresh:** try each case on every device. | Revisit the grace period with the owner. | Not started |
 
 ## 6. Open Questions
