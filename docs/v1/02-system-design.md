@@ -3,9 +3,9 @@
 | Field | Value |
 | --- | --- |
 | Status | Draft |
-| Revision | 0.2 |
+| Revision | 0.3 |
 | Owner | Kun Xie |
-| Last updated | 2026-12-28 |
+| Last updated | 2026-12-29 |
 
 This document explains how Cloud Drive meets the
 [V1 requirements](01-requirements.md). Endpoint details belong in the
@@ -44,7 +44,6 @@ flowchart TD
     end
     app -->|Private network| db[("RDS for PostgreSQL")]
     app -->|S3 gateway endpoint| files[("S3 file bucket")]
-    app -->|S3 gateway endpoint| backups[("S3 backup bucket")]
 ```
 
 | Component | Technology | Responsibility |
@@ -55,7 +54,6 @@ flowchart TD
 | Compute | Amazon ECS on one EC2 instance | Run and replace the application container |
 | Metadata | Amazon RDS for PostgreSQL | Folder structure, locks, transfers, and wrapped keys |
 | File bucket | Amazon S3 | Standard and encrypted file contents |
-| Backup bucket | Amazon S3 | Daily database exports |
 | Infrastructure | Terraform | Repeatable, reviewable AWS setup |
 | Delivery | GitHub Actions and Amazon ECR | Tested images deployed from the main branch |
 
@@ -65,6 +63,7 @@ flowchart TD
 | --- | --- | --- | --- |
 | Amazon ECS on one EC2 instance | Managed container deployment with no added fee, and an EC2 free trial | **Amazon EKS:** its [hourly cluster fee](https://aws.amazon.com/eks/pricing/) exceeds the budget by itself. **ECS on Fargate:** less maintenance, but no equivalent free trial, so it exceeds the budget with RDS. The container can move there later. | Decided |
 | Amazon RDS for PostgreSQL | Large atomic transactions for folder-wide changes, with managed backups | **Postgres in a container:** saves about $14 per month but leaves backups, upgrades, and recovery to the owner. Losing the database would make protected files permanently unreadable. **DynamoDB:** limits a [transaction](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/transaction-apis.html) to 100 items. | Decided |
+| RDS automated backups, kept for 30 days | Restore to a point in time with no export job to maintain | **Daily exports to an S3 backup bucket:** more to build and monitor. They would add a copy that can be restored outside AWS, which can be exported by hand if needed. | Decided |
 | Amazon S3 for file contents | Durable storage with multipart uploads | – | Decided |
 | Tailscale for private access | Keeps the app off the public internet | **AWS Client VPN:** its [hourly endpoint charge](https://aws.amazon.com/vpn/pricing/) exceeds the budget by itself. | Decided |
 | Java 21 and Spring Boot, as one application | One service handles requests and scheduled cleanup | – | Decided |
@@ -72,7 +71,8 @@ flowchart TD
 | Terraform and GitHub Actions | Repeatable infrastructure and tested deployments | – | Decided |
 | Send file traffic through the application | Keeps file access inside the private network | **Direct browser links to S3:** they would work outside the private network (FR-1.1.1). | Proposed |
 | Server-Sent Events for live updates | Pages only need to receive notifications. Changes still go through the API. | – | Proposed |
-| Encryption in the browser with one drive key pair | A locked session can protect items without being able to read them | – | Proposed |
+| Client-side encryption for protected items | A copy of the stored data reveals no protected contents or names (NFR-7.1.1) | **Server-side encryption only:** simpler, and allows thumbnails and search, but the service would handle readable files and keys. | Decided |
+| One drive key pair | A locked session can protect items without being able to read them | – | Proposed |
 
 ## 3. Detailed Design
 
@@ -571,7 +571,7 @@ device and stage a readable copy, then switch in the same way.
 
 - Give the database no public address. Accept connections only from the
   application instance, and require TLS and storage encryption.
-- Block public access to both buckets. Reach S3 through a
+- Block public access to the file bucket. Reach S3 through a
   [gateway endpoint](https://docs.aws.amazon.com/vpc/latest/privatelink/vpc-endpoints-s3.html)
   and restrict file reads and writes to that endpoint and the instance’s role.
 - Keep secrets in AWS Systems Manager Parameter Store, outside the
@@ -607,20 +607,21 @@ device and stage a readable copy, then switch in the same way.
 
 ### 4.5 Backup and recovery
 
-**Status:** Proposed
+**Status:** Decided
 
 Losing the database would lose folder structure and the wrapped keys that
 open protected files.
 
 - Turn on RDS automated backups, which support
   [restoring to a point in time](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_PIT.html),
-  and deletion protection. Keep backups for 7 days.
-- Export the database to the backup bucket daily, so a copy survives if the
-  RDS instance and its backups are deleted. Keep exports for 30 days.
-- Test a restore from each before storing irreplaceable files.
+  and deletion protection. Keep backups for 30 days.
+- If the RDS instance is ever deleted, [retain its automated backups](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_WorkingWithAutomatedBackups.Retaining.html)
+  and take a final snapshot, which does not expire.
+- Test a restore before storing irreplaceable files.
 
-This is an operating safeguard. Full drive backup and restore remains
-deferred (FR-11.1.1).
+These backups cover the database only. S3 protects file contents against
+hardware failure, but not against deletion. Full drive backup and restore
+remains deferred (FR-11.1.1).
 
 ### 4.6 Cost
 
