@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Status | Draft |
-| Revision | 0.3 |
+| Revision | 0.4 |
 | Owner | Kun Xie |
 | Last updated | 2026-12-29 |
 
@@ -48,7 +48,7 @@ flowchart TD
 
 | Component | Technology | Responsibility |
 | --- | --- | --- |
-| Web interface | React and TypeScript | Encryption, previews, and session state in the browser |
+| Web interface | React and TypeScript, built with Vite | Encryption, previews, and session state in the browser |
 | Private access | Tailscale, with Tailscale Serve on the host | Keep the app off the public internet and provide HTTPS |
 | Application | Java 21 and Spring Boot, in one container | Web interface delivery, API, live updates, and scheduled cleanup |
 | Compute | Amazon ECS on one EC2 instance | Run and replace the application container |
@@ -67,7 +67,9 @@ flowchart TD
 | Amazon S3 for file contents | Durable storage with multipart uploads | – | Decided |
 | Tailscale for private access | Keeps the app off the public internet | **AWS Client VPN:** its [hourly endpoint charge](https://aws.amazon.com/vpn/pricing/) exceeds the budget by itself. | Decided |
 | Java 21 and Spring Boot, as one application | One service handles requests and scheduled cleanup | – | Decided |
-| React and TypeScript | Encryption, previews, and session state run in the browser | – | Decided |
+| Single-page app with React, TypeScript, and Vite | Encryption, previews, and session state run in the browser. The build produces static files that the application serves from the same container. | **Next.js:** its main benefit is rendering pages on a server, which a private app for one owner does not need. It would normally add a second server to the instance. | Decided |
+| React Router for pages and links, and TanStack Query for server data | Every item needs its own link (FR-1.2.3), and a live update can mark a folder’s data as outdated so that it reloads | **A separate state library, such as Redux:** little state remains beyond server data. | Proposed |
+| Serve all scripts from the application and keep dependencies few | The page handles the master password and keys, so any included code could read them | **Loading scripts from other sites:** a compromised site could steal keys. | Proposed |
 | Terraform and GitHub Actions | Repeatable infrastructure and tested deployments | – | Decided |
 | Send file traffic through the application | Keeps file access inside the private network | **Direct browser links to S3:** they would work outside the private network (FR-1.1.1). | Proposed |
 | Server-Sent Events for live updates | Pages only need to receive notifications. Changes still go through the API. | – | Proposed |
