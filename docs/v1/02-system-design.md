@@ -3,9 +3,9 @@
 | Field | Value |
 | --- | --- |
 | Status | Draft |
-| Revision | 0.11 |
+| Revision | 0.12 |
 | Owner | Kun Xie |
-| Last updated | 2026-12-30 |
+| Last updated | 2026-12-31 |
 
 This document explains how Cloud Drive meets the
 [V1 requirements](01-requirements.md). Endpoint details belong in the
@@ -50,7 +50,8 @@ flowchart TD
 | --- | --- | --- |
 | Web interface | React and TypeScript, built with Vite | Encryption, previews, and session state in the browser |
 | Private access | Tailscale, with Tailscale Serve on the host | Keep the app off the public internet and provide HTTPS |
-| Application | Java 25 and Spring Boot 4.2, in one container | Web interface delivery, API, live updates, and scheduled cleanup |
+| Application | Python and FastAPI served by Uvicorn in one container | Web interface delivery, API, live updates, and scheduled cleanup |
+| Observability | Prometheus and OpenTelemetry | Measure service health and trace requests across the API, database, and storage |
 | Compute | Amazon ECS on one EC2 instance | Run and replace the application container |
 | Metadata | Amazon RDS for PostgreSQL | Folder structure, locks, transfers, and wrapped keys |
 | File bucket | Amazon S3 | Standard and encrypted file contents |
@@ -66,7 +67,8 @@ flowchart TD
 | RDS automated backups, kept for 30 days | Restore to a point in time with no export job to maintain | **Daily exports to an S3 backup bucket:** more to build and monitor. They would add a copy that can be restored outside AWS, which can be exported by hand if needed. | Decided |
 | Amazon S3 for file contents | Durable storage with multipart uploads | – | Decided |
 | Tailscale for private access | Keeps the app off the public internet | **AWS Client VPN:** its [hourly endpoint charge](https://aws.amazon.com/vpn/pricing/) exceeds the budget by itself. | Decided |
-| Latest Spring Boot release and latest Java LTS release, as one application | One service handles requests and scheduled cleanup. Starting on current versions gives the longest support. See [4.7](#47-dependencies). | **Spring Boot 3.x:** free support ended in June 2026. **Java 21:** still supported, but for a shorter time than Java 25. | Decided |
+| One modular Python application using FastAPI | The API spends much of its time waiting on storage and database operations. One application can stream transfers, serve the web interface, and deliver events without a separate service for each. | **Java and Spring Boot:** also suitable, but Python shares tooling with potential future machine learning workloads. Maintaining two backend stacks adds work for a single owner. | Decided |
+| Prometheus for metrics and OpenTelemetry for tracing | Track transfer performance and identify which dependency delayed or failed a request. Keep existing AWS alerts. | **Logs alone:** harder to compare latency across requests or follow a transfer through multiple dependencies. | Decided |
 | Single-page app with React, TypeScript, and Vite | Encryption, previews, and session state run in the browser. The build produces static files that the application serves from the same container. | **Next.js:** its main benefit is rendering pages on a server, which a private app for one owner does not need. It would normally add a second server to the instance. | Decided |
 | React Router for pages and links, and TanStack Query for server data | Every item needs its own link (FR-1.2.3), and a live update can mark a folder’s data as outdated so that it reloads | **A separate state library, such as Redux:** little state remains beyond server data. | Decided |
 | Testcontainers with PostgreSQL and S3Mock for tests and local development | Tests run against real PostgreSQL, with one setup for laptops and GitHub Actions | **H2 in-memory database:** could hide PostgreSQL-specific bugs in locks and transactions. **MinIO** and **LocalStack:** see [4.7](#47-dependencies). | Decided |
@@ -80,6 +82,16 @@ flowchart TD
 | One drive key pair | A locked session can protect items without being able to read them | – | Proposed |
 
 ## 3. Detailed Design
+
+Keep HTTP handlers, drive operations, and storage adapters in separate
+modules of the same application. Use Pydantic for request validation,
+SQLAlchemy for PostgreSQL access, and Alembic for schema migrations.
+Serve the React build and API from the same origin.
+
+Use bounded buffers for transfers. Keep blocking storage calls off the
+event loop and release database connections before waiting on file data
+or SSE clients. Run cleanup from durable jobs with atomic claims so a
+restart or overlapping deployment cannot lose work.
 
 ### 3.1 Files and transfers
 
@@ -599,7 +611,7 @@ device and stage a readable copy, then switch in the same way.
   as a major database upgrade, create a temporary copy of the infrastructure
   with Terraform, use test data, and delete it afterward.
 - Use [Testcontainers](https://testcontainers.com/) to start PostgreSQL and
-  S3Mock for automated tests and local development. Run the same Flyway
+  S3Mock for automated tests and local development. Run the same Alembic
   migrations as production, and use the same PostgreSQL major version as RDS.
 - Test features that belong to AWS, such as RDS backups and restores, on AWS.
 - Start with a `t4g.small` instance (2 GB of memory) for the application and
@@ -650,17 +662,32 @@ device and stage a readable copy, then switch in the same way.
 - Build and test each change in GitHub Actions. Push images to Amazon ECR
   and update the ECS service. Use short-lived AWS credentials issued to the
   workflow instead of stored access keys.
-- Run database migrations with Flyway before the new version accepts requests.
+- Run Alembic migrations once per deployment before serving new requests.
 - A single instance means a brief interruption during each deployment.
   Uploads resume afterward under FR-4.3.1.
 
 ### 4.4 Monitoring
 
-**Status:** Proposed
+**Status:** Decided
 
-- Send application logs and health checks to CloudWatch, and a monthly cost
-  alert through AWS Budgets.
-- Exclude names, paths, and secrets from logs.
+- Use Prometheus to measure request latency and errors by route template,
+  active transfers, bytes transferred, resume outcomes, and the age of the
+  oldest pending cleanup task.
+- Use OpenTelemetry to trace sampled API requests through PostgreSQL and
+  S3. Correlate traces with structured CloudWatch logs by trace ID.
+- Keep CloudWatch health alerts and the monthly AWS Budgets alert.
+  Restrict metrics and trace collection to internal endpoints.
+- Allow only approved telemetry fields. Exclude file and folder names,
+  raw URLs, request bodies, SQL parameters, credentials, and keys from
+  logs, metrics, and traces. Never use item or request IDs as metric labels.
+
+**Proposed deployment**
+
+Start with Prometheus scraping a private application endpoint on the
+existing instance. Export sampled traces through an OpenTelemetry Collector.
+Bound retention, queues, and export timeouts. A monitoring outage must
+not block transfers. Measure resource use and choose the trace destination
+before production deployment.
 
 ### 4.5 Backup and recovery
 
@@ -700,6 +727,8 @@ in the AWS Pricing Calculator before creating resources.
   within the [operating budget](01-requirements.md#operating-constraints).
 - Each additional 100 GB of files costs about $2.30 per month. About 400 GB
   reaches the top of the budget during the trial.
+- The estimate excludes telemetry storage and export. Measure those costs
+  and the memory used by monitoring before finalizing the instance size.
 - Review the budget and hosting choices before the trial ends.
 
 ### 4.7 Dependencies
@@ -717,20 +746,23 @@ Repeat the check at the start of each delivery stage and before release.
 Use Dependabot to propose updates and report known vulnerabilities. It does
 not reliably show that a project has been abandoned.
 
-Checked on 2026-12-29. Dates come from [endoflife.date](https://endoflife.date/).
+The existing infrastructure and frontend review dates from 2026-12-29
+([support dates](https://endoflife.date/)). Check the new Python and
+observability dependencies against this policy before pinning versions.
 
 | Dependency | Version | Supported until |
 | --- | --- | --- |
-| Spring Boot | 4.2, the latest release | December 2027 |
-| Java | 25, the latest LTS release | At least October 2032 |
+| Python | Select a supported stable release in stage 1 | Verify before pinning |
+| FastAPI, Uvicorn, Pydantic, SQLAlchemy, Alembic | Pin compatible versions together | Verify before pinning |
+| Prometheus and OpenTelemetry components | Select in stage 1 | Verify before pinning |
 | PostgreSQL on RDS | 18 | February 2031 |
 | React, Vite, React Router, TanStack Query | Latest stable | No fixed date |
-| Terraform, Flyway, Tailscale | Latest stable | No fixed date |
-| Testcontainers, for tests | Latest stable | No fixed date |
+| Terraform, Tailscale | Latest stable | No fixed date |
+| pytest and Testcontainers for Python | Select in stage 1 | Verify before pinning |
 | [S3Mock](https://github.com/adobe/S3Mock), for local development and tests | Latest stable | No fixed date |
 
-- Move to each new Spring Boot release before support for the current one
-  ends. Move to a new Java LTS release once Spring Boot supports it.
+- Use uv to lock Python dependencies. Run Ruff, strict type checks, and
+  pytest with the same lockfile locally and in GitHub Actions.
 - S3Mock imitates S3 and may behave differently, so also run a small set of
   tests against Amazon S3 before each release.
 - **MinIO** and **LocalStack** were rejected for local S3 because their open
@@ -754,5 +786,6 @@ finalizing the design.
 | --- | --- |
 | How are previews isolated so that file contents cannot reach the session or other files (NFR-9.3.1)? | Building previews |
 | Where does the service keep session secrets, and should unlocked sessions survive a deployment? | Finalizing [3.3.4](#334-unlocked-sessions) |
+| Where should sampled traces be stored, and what retention fits the budget? | The first production deployment |
 | How is a failed deployment rolled back, including its database migration? | The first production deployment |
 | What are the performance targets for the main operations? | Finalizing the [API design](03-api-design.md) |

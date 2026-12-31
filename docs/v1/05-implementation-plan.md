@@ -1,17 +1,107 @@
 # Cloud Drive V1 — Implementation Plan
 
+| Field | Value |
+| --- | --- |
+| Status | Draft |
+| Last updated | 2026-12-31 |
+
+## Delivery stages
+
+Build V1 in three stages. Each stage ends with a deployed, usable drive.
+V1 is released only when all stages are complete and verified under the
+[release rule](../README.md#requirement-status).
+
+Each requirement is listed in the stage that completes it. Parts of it may
+arrive earlier. At the end of each stage, run every acceptance criterion
+whose covered requirements are all complete, and rerun earlier ones.
+
+### Before stage 1: prototypes
+
+Run the [design prototypes](02-system-design.md#5-risks-and-prototypes) on real devices.
+The large download result can change the file size limit for all files.
+
+### Stage 1: standard files on AWS
+
+**Outcome:** the owner can upload, resume, organize, preview, and download
+standard files from any authorized device.
+
+| Area | Requirements |
+| --- | --- |
+| Upload | FR-4.1.1 through FR-4.1.3, FR-4.3.1, FR-4.4.1, FR-4.4.2, FR-4.5.1 through FR-4.5.3, FC-4.3.1, FC-4.3.2, NFR-4.1.1 |
+| Download and preview | FR-5.1.1, FR-5.1.2, FR-6.1.1, FR-6.2.1, FR-6.2.2, FC-5.2.1, FC-6.1.1, NFR-6.1.1, NFR-6.1.2 |
+| Folders and naming | FR-2.1.1, FR-2.2.1, FR-2.2.2, FR-2.3.1, FR-2.3.3, FC-2.1.1, FC-2.1.2, FC-3.1.1 through FC-3.1.10, FC-3.2.1, FC-3.2.2, FC-3.3.1 |
+| Access, safety, and layout | FR-1.1.1, FR-8.1.1, FR-8.2.1, NFR-8.4.1, NFR-8.5.1, NFR-9.1.1, NFR-9.1.2, NFR-9.2.1, NFR-9.3.1, NFR-9.4.1 |
+
+1. Create the Python project with uv and the [dependency checks](02-system-design.md#47-dependencies).
+   Serve a FastAPI health endpoint with Uvicorn. Run Ruff, strict type
+   checks, and pytest in GitHub Actions. Test Alembic migrations and
+   SQLAlchemy transactions against PostgreSQL with Testcontainers.
+2. Create the AWS environment with Terraform, including the network, ECS,
+   storage, and private access. Deploy the application through GitHub Actions and check its health.
+3. Define the [API](03-api-design.md) and [data model](04-data-model.md) for
+   standard files. Leave room for protected items.
+4. Build folders and enforce path locks for standard files before enabling
+   transfers and deletion. Complete support for conversion locks in stage 3.
+   Test resumable uploads, downloads, and previews.
+5. Add [Prometheus metrics and OpenTelemetry traces](02-system-design.md#44-monitoring).
+   Run a maximum-size transfer with synthetic data. Measure memory use,
+   throughput, and API responsiveness under load. Trace a failed storage
+   request and verify that test filenames and secrets never appear in
+   telemetry. Repeat with the collector offline.
+6. Configure health and cost alerts and
+   [database backups](02-system-design.md#45-backup-and-recovery). Test a restore.
+
+### Stage 2: protected files
+
+**Outcome:** the owner can create protected folders, upload protected files,
+and unlock them from any authorized device.
+
+| Area | Requirements |
+| --- | --- |
+| Transfers and deletion | FR-2.3.2, FR-4.6.1 through FR-4.6.3, FR-6.3.1 |
+| Protection and sessions | FR-7.1.3, FR-7.2.1 through FR-7.2.3, FR-7.2.5, FR-7.2.6, FC-7.2.1 |
+| Password and recovery | FR-7.3.1, FR-7.3.2, FR-7.4.1 through FR-7.4.4, FR-7.4.6, FC-7.3.1 through FC-7.3.5 |
+| Privacy | NFR-7.1.1, NFR-7.1.2, NFR-7.1.4, NFR-7.3.1 |
+
+1. Finalize the [encryption design](02-system-design.md#33-encryption) from the
+   prototype results.
+2. Build [master password setup](#master-password-setup-and-verification),
+   recovery, and session locking.
+3. Deliver credential changes over the [shared event stream](02-system-design.md#323-live-updates).
+   Verify cross-device locking, recovery key replacement, and reconnection
+   before enabling protected files on multiple devices.
+4. Add protected uploads, folders, previews, and downloads.
+
+### Stage 3: concurrent use and conversion
+
+**Outcome:** every open page stays current, conflicting changes are blocked,
+and existing items can gain or lose protection.
+
+| Area | Requirements |
+| --- | --- |
+| Locks and conflicts | FR-2.4.1 through FR-2.4.5, FR-6.2.3, FC-2.4.1 |
+| Live updates | FR-5.5.1, FR-5.5.2, FR-8.3.1, FR-8.3.2 |
+| Direct links | FR-1.2.1 through FR-1.2.3, NFR-1.2.1 |
+| Protection changes | FR-7.1.1, FR-7.1.2, FR-7.1.4 through FR-7.1.6, FR-7.2.4, FR-7.5.1 through FR-7.5.7, NFR-7.1.3 |
+
+1. Extend the locking rules to conversions and verify stale edit rejection.
+2. Extend live updates to folder listings and previews.
+3. Add direct links.
+4. Add protection conversion and removal, which depend on the locks.
+
 ## Master password setup and verification
 
-Follow the [validation design](02-system-design.md#master-password-validation)
+Follow the [validation design](02-system-design.md#335-master-password-validation)
 and use the [OWASP Authentication Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html)
 as the supplementary review guide. Track results against the
 [PRD acceptance criteria](01-requirements.md#7-success-metrics-and-acceptance-criteria).
 
-1. Build the shared validator and package the local blocklist. Test AC-7.3.5
-   through AC-7.3.7 with synthetic credentials. Include composed and decomposed
+1. Build the shared validator and package the local blocklist. Test
+   AC-7.3.5 through AC-7.3.7 with synthetic credentials. Include composed and decomposed
    accents, multi-code-point emoji, and passwords at both length boundaries.
-2. Integrate setup, change, reset, and unlock. Run AC-7.3.1 through
-   AC-7.3.4 and AC-7.4.1 through AC-7.4.4. Confirm rejected changes leave the old password and recovery key
+2. Integrate setup, change, reset, and unlock. Run AC-7.3.1
+   through AC-7.3.4 and AC-7.4.1 through AC-7.4.4. Confirm rejected
+   changes leave the old password and recovery key
    usable. Retest unlock after a simulated blocklist update and run AC-7.3.8.
 3. Test the [recovery key dialog](01-requirements.md#recovery-key-dialog)
    with synthetic keys. Run AC-7.4.5 through AC-7.4.7 and verify that the
