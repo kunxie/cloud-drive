@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Status | Draft |
-| Revision | 0.12 |
+| Revision | 0.14 |
 | Owner | Kun Xie |
 | Last updated | 2026-12-31 |
 
@@ -74,6 +74,7 @@ flowchart TD
 | Testcontainers with PostgreSQL and S3Mock for tests and local development | Tests run against real PostgreSQL, with one setup for laptops and GitHub Actions | **H2 in-memory database:** could hide PostgreSQL-specific bugs in locks and transactions. **MinIO** and **LocalStack:** see [4.7](#47-dependencies). | Decided |
 | Use established, actively maintained libraries, checked under the [dependency policy](#47-dependencies) | They solve common problems more reliably than custom code | **Custom code:** only when no suitable library exists. | Decided |
 | Serve all scripts from the application | The page handles the master password and keys, so any included code could read them | **Loading scripts from other sites:** a compromised site could steal keys. | Decided |
+| [Native previews with sandboxed PDFs](#317-preview-isolation) | Keeps rendering in the browser without a separate preview service | Consider a separate preview origin if browser tests reveal isolation gaps. | Decided |
 | Terraform and GitHub Actions | Repeatable infrastructure and tested deployments | – | Decided |
 | Send all file traffic through the application | Keeps file access inside the private network (FR-1.1.1), and lets the application see when each transfer starts and ends | **Presigned S3 URLs:** they work for anyone who has the link, and S3 would have to accept requests from the public internet. Reconsider them if the drive becomes public. | Decided |
 | Server-Sent Events for live updates, with one connection per browser session | Pages only need to receive notifications. Changes still go through the API. It is a web standard that needs no extra service. Sharing one connection avoids the browser’s limit of about six per site over HTTP/1.1. | **Polling:** updates arrive late, and most requests are wasted. **WebSockets:** two-way messages are not needed. | Decided |
@@ -292,6 +293,29 @@ Resume unfinished tasks after a restart. Retry failed deletions with
 backoff and alert on persistent failures. Never undo a committed deletion
 because cleanup failed.
 
+#### 3.1.7 Preview isolation
+
+**Status:** Decided<br>
+**Covers:** FR-5.1.1, FR-5.1.2, FC-5.2.1, NFR-9.1.1 through NFR-9.4.1
+
+1. Check access and the [format and size limits](01-requirements.md#supported-formats).
+   Validate the actual content before rendering. For protected files, decrypt
+   and validate in the browser. Keep keys and credentials in the application
+   and pass only the selected file’s content to the viewer.
+2. Use native `<img>`, `<audio>`, and `<video>` elements for media. Set plain
+   text with `textContent`. Open PDFs in the native viewer inside an iframe
+   with `sandbox=""` and no permission exceptions.
+3. Set an explicit content type and `X-Content-Type-Options: nosniff` on
+   file responses. Restrict resource sources with Content Security Policy.
+   Check API authorization on every request and reject cross-origin changes,
+   including requests from a sandbox with an opaque origin.
+4. If validation or isolation fails, or the viewer permits embedded active
+   content, use the [download fallback](01-requirements.md#preview-fallback-messages).
+   Serve the original as an attachment. Keep sandbox restrictions in place.
+5. Keep decrypted preview data out of persistent caches. On close or loss
+   of access, cancel pending preview reads, stop playback, detach the viewer,
+   and revoke temporary object URLs. Locking closes protected previews.
+
 ### 3.2 Locks and live updates
 
 #### 3.2.1 Exclusive and shared locks
@@ -377,7 +401,7 @@ flowchart LR
 
 - Track the preview by stable file ID and watch its ancestor IDs. Apply
   FR-5.5.1 and FR-5.5.2 on notification and reconnection.
-- On deletion or loss of access, stop playback and detach the viewer before
+- On deletion or loss of access, [close the preview](#317-preview-isolation) before
   refreshing the folder. Discard late preview responses so they cannot
   reopen the viewer.
 - For accessible moves and renames, refresh the path and current link
@@ -489,22 +513,83 @@ previewed, and resumed without loading them whole.
 
 #### 3.3.4 Unlocked sessions
 
-**Status:** Proposed<br>
-**Covers:** FR-7.2.1, FR-7.2.2, FR-7.2.5, FC-7.2.1
+**Status:** Decided<br>
+**Covers:** FR-7.2.1 through FR-7.2.6, FC-7.2.1
 
-The unlocked state must survive a refresh but end on schedule. The browser
-and the service each hold half of what is needed, so neither can recover
-the private key alone.
+The **session ID** identifies the browser session. The **session wrapping
+key** encrypts a temporary copy of the drive private key so a refresh or
+another tab can restore access during the same unlocked session.
 
-**How it works**
+```mermaid
+sequenceDiagram
+    participant B as Browser tabs
+    participant D as IndexedDB
+    participant S as FastAPI memory
 
-1. Store the private key in the browser, encrypted with a random session
-   secret. The service holds that secret and never receives the stored copy.
-2. Have the service delete the secret when the session locks, at the
-   inactivity deadline, or when the grace period ends. A returning page asks
-   for the secret again.
-3. Keep the open tabs in step through browser messaging. Each page also
-   locks itself at the deadline without waiting for the service.
+    Note over B,S: Unlock with the master password
+    B->>S: Request unlock material
+    S-->>B: Password-wrapped drive private key, salt and settings
+    B->>B: Unwrap locally with the master password
+    B->>B: Generate a fresh session wrapping key
+    B->>D: Save the session-wrapped private key and IV
+    B->>S: Send unlock proof and session wrapping key over HTTPS
+    S->>S: Verify proof and bind key and deadlines to a fresh session ID
+    S-->>B: Set session ID cookie and return deadline
+    B->>B: Release wrapping key and notify other tabs
+
+    Note over B,S: Refresh or open another tab
+    B->>D: Read the wrapped private key and IV
+    B->>S: Request restoration with session ID cookie
+    alt Session valid and still unlocked
+        S-->>B: Session wrapping key and existing deadline
+        B->>B: Unwrap locally and release wrapping key
+    else Expired, revoked or unknown session
+        S-->>B: Locked
+        B->>D: Delete stale copy
+        B->>B: Require master password to unlock
+    end
+
+    Note over B,S: End an unlocked session
+    alt Owner selects Lock
+        B->>B: Lock all tabs immediately
+        B->>S: Revoke session using session ID cookie
+        S->>S: Delete wrapping key and invalidate session ID
+    else Inactivity or last-tab grace period expires
+        S->>S: Expire session and delete wrapping key
+    else Backend restarts or deploys
+        S->>S: Discard all in-memory sessions
+    end
+    Note over B,D: Each tab cleans up on lock or when it detects revocation
+    B->>B: Hide protected data and release session keys
+    B->>D: Delete the temporary copy for this session
+```
+
+**Storage and access**
+
+- Use Web Crypto for session wrapping and IndexedDB via `idb` for the
+  encrypted copy and initialization vector (IV). Keep the master password
+  and plaintext drive private key in browser memory only.
+- Use a host-only, opaque session ID cookie with `Secure`, `HttpOnly`,
+  `SameSite=Strict` and `Path=/`. Require private network access and the
+  matching cookie for restoration. Restrict key requests to the app origin.
+- Keep wrapping keys in one active Uvicorn worker. Exclude keys and cookies
+  from logs and traces. Send key responses with `Cache-Control: no-store`.
+  A restart or deployment locks every session. Reject stale responses and
+  require a fresh unlock if either stored piece is missing or invalid.
+
+**Locking across tabs**
+
+- Use BroadcastChannel for state changes only. Each tab enforces the
+  [session deadlines](01-requirements.md#browser-session-behavior) locally.
+  Lock immediately on manual lock or confirmed connectivity loss, even if
+  the service cannot be reached. Invalidate any pending session on reconnect
+  before allowing restoration. A live update disconnect alone follows FR-7.2.6.
+- On a password change or reset, revoke all sessions and notify every device
+  through [live updates](#323-live-updates). Recheck session validity before
+  showing protected data after suspension or a service interruption.
+- On lock, [close protected previews](#317-preview-isolation). Retain only
+  the keys needed by operations already authorized under FR-7.2.4 until
+  those operations finish.
 
 #### 3.3.5 Master password validation
 
@@ -775,6 +860,7 @@ finalizing the design.
 
 | Risk | How to test it | If it fails | Status |
 | --- | --- | --- | --- |
+| Native viewers may fail under isolation or allow active content. | **[Preview isolation](#317-preview-isolation):** test standard and protected formats on each supported browser and device, especially PDFs. Verify that embedded content cannot run, contact external sites, access the session, read other files, or change the drive. Check that locking closes protected previews. | Offer download only for the affected format and browser. | Not started |
 | iPhone and iPad may run out of memory or stop early when saving a large protected file (FC-6.1.1). | **Large protected download:** save a protected 10 GiB file on each device. | Lower the file size limit (FC-3.2.2) for all files. | Not started |
 | The browser’s own player may not play or seek a protected video (FC-5.2.1). | **Protected video preview:** play and seek a protected 500 MiB video on every device. | Lower the video preview limit for all files. | Not started |
 | A shared worker may stop or miss notifications when iPhone or iPad suspends the browser (FR-8.3.2). | **Shared event stream:** open several tabs, suspend and resume the browser, and check that every tab becomes current. | Open the event stream in one tab and pass notifications to the others. | Not started |
@@ -784,8 +870,6 @@ finalizing the design.
 
 | Question | Needed before |
 | --- | --- |
-| How are previews isolated so that file contents cannot reach the session or other files (NFR-9.3.1)? | Building previews |
-| Where does the service keep session secrets, and should unlocked sessions survive a deployment? | Finalizing [3.3.4](#334-unlocked-sessions) |
 | Where should sampled traces be stored, and what retention fits the budget? | The first production deployment |
 | How is a failed deployment rolled back, including its database migration? | The first production deployment |
 | What are the performance targets for the main operations? | Finalizing the [API design](03-api-design.md) |
