@@ -39,7 +39,8 @@ standard files from any authorized device.
 2. Create the AWS environment with Terraform, including the network, ECS,
    storage, and private access. Verify that both single-part and multipart
    uploads use the selected [S3 encryption key](02-system-design.md#42-network-and-access).
-   Deploy the application through GitHub Actions and check its health.
+   Deploy the [main frontend and API](02-system-design.md#43-deployment)
+   separately through GitHub Actions. Check both services over Tailscale.
 3. Define the [API](03-api-design.md) and [data model](04-data-model.md) for
    standard files. Leave room for protected items.
 4. Build folders and enforce path locks for standard files before enabling
@@ -68,7 +69,15 @@ and unlock them from any authorized device.
 1. Finalize the [encryption design](02-system-design.md#33-encryption) from the
    prototype results.
 2. Isolate [Secure Vault](02-system-design.md#34-secure-vault) from the
-   main interface. Build [master password setup](#master-password-setup-and-verification),
+   main interface. Deploy the third container on the same EC2 instance.
+   Test all three [private hostnames](02-system-design.md#42-network-and-access)
+   over HTTPS from authorized and unauthorized devices. Verify that the
+   Vault serves only its own build and that main and API deployment roles
+   cannot replace it. Test API calls and live updates from each frontend.
+   Verify that requests from unauthorized browser origins fail. Check that neither frontend task
+   role grants access to drive data. Repeat the load test with all three
+   containers running.
+   Build [master password setup](#master-password-setup-and-verification),
    recovery, and session locking.
 3. Deliver credential changes through the [notification workers](02-system-design.md#323-live-updates).
    Verify one connection per open interface per profile, cross-device locking,

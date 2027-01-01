@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Status | Draft |
-| Revision | 0.18 |
+| Revision | 0.21 |
 | Owner | Kun Xie |
 | Last updated | 2026-12-31 |
 
@@ -41,7 +41,9 @@ flowchart TD
     main["Main interface"] -->|HTTPS over Tailscale| serve
     vault["Secure Vault"] -->|HTTPS over Tailscale| serve
     subgraph ec2["EC2 instance"]
-        serve["Tailscale Serve"] --> app["Application container"]
+        serve["Tailscale Serve on host"] -->|Main assets| web["Main frontend container"]
+        serve -->|Vault assets| secure["Secure Vault frontend container"]
+        serve -->|API and SSE| app["FastAPI container"]
     end
     app -->|Private network| db[("RDS for PostgreSQL")]
     app -->|S3 gateway endpoint| files[("S3 file bucket")]
@@ -52,9 +54,9 @@ flowchart TD
 | --- | --- | --- |
 | Web interfaces | React and TypeScript, built with Vite | Main interface for standard use and [Secure Vault](#34-secure-vault) for protected operations |
 | Private access | Tailscale, with Tailscale Serve on the host | Keep the app off the public internet and provide HTTPS |
-| Application | Python and FastAPI served by Uvicorn in one container | Main interface delivery, API, live updates, and scheduled cleanup |
+| Application | Python and FastAPI served by Uvicorn in one container | API, live updates, and scheduled cleanup |
 | Observability | Prometheus and OpenTelemetry | Measure service health and trace requests across the API, database, and storage |
-| Compute | Amazon ECS on one EC2 instance | Run and replace the application container |
+| Compute | Amazon ECS on one EC2 instance | Run three application containers on one host |
 | Metadata | Amazon RDS for PostgreSQL | Folder structure, locks, transfers, and wrapped keys |
 | File bucket | Amazon S3 | Standard and encrypted file contents |
 | Infrastructure | Terraform | Repeatable, reviewable AWS setup |
@@ -64,12 +66,12 @@ flowchart TD
 
 | Decision | Reason | Alternatives rejected | Status |
 | --- | --- | --- | --- |
-| Amazon ECS on one EC2 instance | Managed container deployment with no added fee, and an EC2 free trial | **Amazon EKS:** its [hourly cluster fee](https://aws.amazon.com/eks/pricing/) exceeds the budget by itself. **ECS on Fargate:** less maintenance, but no equivalent free trial, so it exceeds the budget with RDS. The container can move there later. | Decided |
+| [Three containers on one EC2 instance using ECS](#43-deployment) | Keep V1 compute on one host while deploying the main frontend, Secure Vault, and API independently. | A shared host exposes all three to a host compromise. Revisit [Fargate](#future-option--ecs-on-fargate) for stronger isolation. | Decided |
 | Amazon RDS for PostgreSQL | Large atomic transactions for folder-wide changes, with managed backups | **Postgres in a container:** saves about $14 per month but leaves backups, upgrades, and recovery to the owner. Losing the database would make protected files permanently unreadable. **DynamoDB:** limits a [transaction](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/transaction-apis.html) to 100 items. | Decided |
 | RDS automated backups, kept for 30 days | Restore to a point in time with no export job to maintain | **Daily exports to an S3 backup bucket:** more to build and monitor. They would add a copy that can be restored outside AWS, which can be exported by hand if needed. | Decided |
 | Amazon S3 with [SSE-KMS](#42-network-and-access) for all files | Multipart uploads and control over which roles may use the storage key | S3-managed keys lack customer-managed key policies. | Decided |
 | Tailscale for V1 private access | Restricts access to authorized devices and verifies the owner under FR-1.1.1 | **AWS Client VPN:** its [hourly endpoint charge](https://aws.amazon.com/vpn/pricing/) exceeds the budget by itself. | Decided |
-| One modular Python application using FastAPI | The API spends much of its time waiting on storage and database operations. One application can stream transfers, serve the web interface, and deliver events without a separate service for each. | **Java and Spring Boot:** also suitable, but Python shares tooling with potential future machine learning workloads. Maintaining two backend stacks adds work for a single owner. | Decided |
+| One modular Python application using FastAPI | The API spends much of its time waiting on storage and database operations. One application can stream transfers and deliver events without a separate service for each. | **Java and Spring Boot:** also suitable, but Python shares tooling with potential future machine learning workloads. Maintaining two backend stacks adds work for a single owner. | Decided |
 | Prometheus for metrics and OpenTelemetry for tracing | Track transfer performance and identify which dependency delayed or failed a request. Keep existing AWS alerts. | **Logs alone:** harder to compare latency across requests or follow a transfer through multiple dependencies. | Decided |
 | React, TypeScript, and Vite | The browser renders both interfaces from separate static builds. | **Next.js:** its main benefit is rendering pages on a server, which a private app for one owner does not need. It would normally add a second server to the instance. | Decided |
 | [Separate origins for the main interface and Secure Vault](#34-secure-vault) | Limit what compromised code in the main interface can read while the Vault is unlocked. | Two routes on one origin would share browser storage and allow scripts on either route to connect to the same shared workers. | Decided |
@@ -90,8 +92,7 @@ flowchart TD
 Keep HTTP handlers, drive operations, and storage adapters in separate
 modules of the same application. Use Pydantic for request validation,
 SQLAlchemy for PostgreSQL access, and Alembic for schema migrations.
-Serve the main interface and API from the same origin. Secure Vault has a
-separate origin.
+Use [separate HTTPS origins](#42-network-and-access) for each frontend and the API.
 
 Use bounded buffers for transfers. Keep blocking storage calls off the
 event loop and release database connections before waiting on file data
@@ -311,7 +312,7 @@ because cleanup failed.
    with `sandbox=""` and no permission exceptions.
 3. Set an explicit content type and `X-Content-Type-Options: nosniff` on
    file responses. Restrict resource sources with Content Security Policy.
-   Check API authorization on every request and reject cross-origin changes,
+   Check API authorization on every request and reject changes from unapproved origins,
    including requests from a sandbox with an opaque origin.
 4. If validation or isolation fails, or the viewer permits embedded active
    content, use the [download fallback](01-requirements.md#preview-fallback-messages).
@@ -772,8 +773,28 @@ fake password prompt on the main site.
 **Status:** Proposed<br>
 **Covers:** FR-1.1.1
 
-**Private access**
+**Private hostnames — Decided**
 
+Use separate hostnames on HTTPS port 443. Replace `example` with the
+tailnet’s DNS name prefix.
+
+| Origin | Routes |
+| --- | --- |
+| `https://drive.example.ts.net` | Main frontend static build only |
+| `https://vault.example.ts.net` | Secure Vault static build only |
+| `https://api.example.ts.net` | FastAPI and live updates |
+
+Both frontends make cross-origin requests to the API. Allow only the two
+frontend origins in the API’s CORS policy. Enforce authorization separately
+for each request and event stream. See [open questions](#6-open-questions).
+
+**Private routing — Proposed**
+
+- Define three [Tailscale Services](https://tailscale.com/docs/features/tailscale-services),
+  `svc:drive`, `svc:vault` and `svc:api`, each on TCP 443. Enable MagicDNS and HTTPS
+  certificates. Advertise all three services from the same tagged EC2 host and
+  approve the host for each service.
+- Route each hostname directly to its corresponding container.
 - Use [Tailscale Serve](https://tailscale.com/kb/1312/serve) for HTTPS,
   which browser encryption requires. Have the application listen only on
   localhost. Allow no inbound traffic from the public internet and leave
@@ -790,7 +811,7 @@ fake password prompt on the main site.
   application instance, and require TLS and storage encryption.
 - Block public access to the file bucket. Reach S3 through a
   [gateway endpoint](https://docs.aws.amazon.com/vpc/latest/privatelink/vpc-endpoints-s3.html)
-  and restrict file reads and writes to that endpoint and the instance’s role.
+  and restrict file reads and writes to that endpoint and the API task role.
 - Keep secrets in AWS Systems Manager Parameter Store, outside the
   repository and container images.
 
@@ -823,14 +844,47 @@ fake password prompt on the main site.
 
 ### 4.3 Deployment
 
-**Status:** Proposed
+**V1 topology — Decided**
 
-- Build and test each change in GitHub Actions. Push images to Amazon ECR
-  and update the ECS service. Use short-lived AWS credentials issued to the
-  workflow instead of stored access keys.
-- Run Alembic migrations once per deployment before serving new requests.
-- A single instance means a brief interruption during each deployment.
-  Uploads resume afterward under FR-4.3.1.
+Run three application containers on one EC2 instance using ECS. Each
+frontend serves its own static build. FastAPI serves neither build.
+Tailscale Serve runs on the host and routes private HTTPS traffic as
+shown in [the architecture diagram](#12-architecture).
+
+All three containers share the host kernel and HTTPS entry point.
+[EC2 task roles cannot guarantee isolation](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task-iam-roles.html).
+An attacker who controls the host could replace Vault code and capture
+the next master password.
+
+**Deployment controls — Proposed**
+
+- Use one ECS service per container. Build and test each image in GitHub
+  Actions, publish it to ECR and update only the corresponding service.
+  Use short-lived AWS credentials and protect the Vault release workflow
+  separately. Main and API deployments must have no permission to publish
+  Vault images, update its service or change host routing.
+- Give only the API task access to drive data. Serve frontend assets
+  read-only and keep the Vault build outside shared writable storage.
+- Run Alembic migrations once per backend deployment before serving new
+  requests. Allow for brief downtime on the single host. Interrupted
+  uploads follow FR-4.3.1.
+
+#### Future option — ECS on Fargate
+
+Consider Fargate in V2 or V3 if stronger isolation or reduced host
+maintenance justifies the cost. Neither release commits to a migration.
+
+1. Move the Vault frontend to its own Fargate task with a Tailscale
+   sidecar, keeping the main frontend and API on EC2.
+2. Alternatively, retire the EC2 host and run a second Fargate task for
+   the main frontend, API and their own Tailscale sidecar.
+
+[Fargate isolates tasks](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/AWS_Fargate.html)
+and AWS maintains the hosts. Keep the Vault release permissions separate.
+Before choosing either layout, test private HTTPS routing, Tailscale identity
+after task replacement, live updates and transfer recovery. Compare
+[continuous CPU and memory charges](https://aws.amazon.com/fargate/pricing/)
+plus networking and logging against the [V1 budget](#46-cost).
 
 ### 4.4 Monitoring
 
@@ -953,7 +1007,8 @@ finalizing the design.
 
 | Question | Needed before |
 | --- | --- |
-| How will the Vault serve its own build privately, authenticate API requests and verify the drive public key independently of FastAPI? | Building [Secure Vault](#34-secure-vault) |
+| How will FastAPI authorize requests and event streams from both frontends while keeping unlocked Vault access exclusive to the Vault? | Designing [API access](#42-network-and-access) |
+| How will the Vault verify the drive public key independently of FastAPI? | Building [Secure Vault](#34-secure-vault) |
 | How can same-tab navigation avoid interrupting an active upload, download or protection conversion when the current page must stay open (FR-4.3.1, FR-6.3.1, FR-7.5.4)? | Implementing [protected navigation](#34-secure-vault) |
 | Which [session option](#334-unlocked-sessions) preserves the unlock deadline across navigation, refresh and the last-tab grace period without giving the main origin access to Vault keys? | Finalizing Vault sessions |
 | Where should sampled traces be stored, and what retention fits the budget? | The first production deployment |
