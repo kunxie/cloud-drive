@@ -37,12 +37,16 @@ standard files from any authorized device.
    Serve a FastAPI health endpoint with Uvicorn. Run Ruff, strict type
    checks, and pytest in GitHub Actions. Test Alembic migrations and
    SQLAlchemy transactions against PostgreSQL with Testcontainers.
+   Verify upgrades from an empty database and a populated previous release.
+   Check data preservation, repeat upgrades, model drift and compatibility
+   with both the candidate and rollback application versions.
 2. Create the AWS environment with Terraform, including the network, ECS,
    storage, and private access. Verify that both single-part and multipart
    uploads use the selected [S3 encryption key](02-system-design.md#42-network-and-access).
    Check that both paths use S3 Bucket Keys.
    Deploy the [main frontend and API](02-system-design.md#43-deployment)
    separately through GitHub Actions. Check both services over Tailscale.
+   Run the [release and rollback drills](#release-and-rollback-drills).
 3. Define the [API](03-api-design.md) and [data model](04-data-model.md) for
    standard files. Leave room for protected items.
 4. Build folders and enforce path locks for standard files before enabling
@@ -134,6 +138,25 @@ and existing items can gain or lose protection.
 4. Add protection conversion and removal, which depend on the locks.
    Extend the navigation prompt to active and resumable conversions.
    Run AC-7.2.22 through AC-7.2.24, including mobile tab suspension tests.
+
+## Release and rollback drills
+
+Exercise the [deployment workflow](02-system-design.md#43-deployment)
+in a temporary environment with synthetic data. Repeat as services arrive.
+
+1. Confirm the migration task fits on the host, runs once with the release
+   digest and completes before the new API starts. Test concurrent releases,
+   an already-current schema and a migration failure. Verify failed or
+   uncertain migrations block deployment and trigger an alert.
+2. Force startup and post-deployment smoke test failures separately.
+   Verify automatic recovery to the recorded safe image, unchanged data
+   and a compatible schema. Confirm unsafe rollback targets are rejected.
+3. Check readiness, file round trips, access denial and live updates.
+   From stage 2, include encrypted files and key packages from the previous
+   release. Use only test credentials and verify locked access stays denied.
+4. Simulate a destructive change and verify the approval gate. Rehearse
+   recovery with cleanup disabled and check that stale credentials and
+   deletion jobs cannot take effect after restoration.
 
 ## Performance verification
 

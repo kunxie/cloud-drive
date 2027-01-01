@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Status | Draft |
-| Revision | 0.27 |
+| Revision | 0.28 |
 | Owner | Kun Xie |
 | Last updated | 2026-12-31 |
 
@@ -963,7 +963,7 @@ All four containers share the host kernel and trust the host configuration.
 An attacker who controls the host could replace Vault code and capture
 the next master password.
 
-**Deployment controls — Proposed**
+**Automated CI/CD — Decided**
 
 - Use one ECS service per container. Build and test application images in GitHub
   Actions, publish it to ECR and update only the corresponding service.
@@ -972,9 +972,49 @@ the next master password.
   Vault images, update its service or change host routing.
 - Give only the API task access to drive data. Serve frontend assets
   read-only and keep the Vault build outside shared writable storage.
-- Run Alembic migrations once per backend deployment before serving new
-  requests. Allow for brief downtime on the single host. Interrupted
-  uploads follow FR-4.3.1.
+- Keep schema changes in reviewed Alembic revisions alongside the code.
+  Correct released migrations with new revisions. On pull requests, test
+  upgrades from empty and previous schemas and run [Alembic checks](https://alembic.sqlalchemy.org/en/latest/autogenerate.html)
+  for detectable model drift. Review changes that autogeneration can miss.
+- After required checks pass and changes merge into `main`, automatically
+  deploy affected services. Serialize production releases. Tag images by
+  commit and deploy by immutable digest. Record digests, task definitions
+  and schema revision. Retain at least five previous successful releases.
+
+**Database migration and rollout**
+
+1. Before replacing FastAPI, run `alembic upgrade head` in one temporary
+   [ECS task](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/standalone-tasks.html)
+   using the exact backend image digest being released. Allow only one
+   migration at a time. Give schema privileges only to the migration task.
+   Keep migrations out of API startup. An up-to-date database needs no changes.
+2. Wait for a successful task exit and verify the expected revision before
+   deploying the new API. On failure or uncertain completion, stop the rollout,
+   alert the owner and inspect the database before retrying. Transactional
+   failures roll back. Nontransactional changes may require manual repair.
+3. Roll out affected services and verify health and private smoke tests.
+   Allow brief downtime on the single host. Interrupted uploads follow FR-4.3.1.
+
+**Rollback and recovery**
+
+- Use expand and contract migrations. Add compatible structures first,
+  backfill and transition readers and writers, then remove obsolete
+  structures in a later release after retiring dependent versions.
+  Require explicit approval and a recovery plan before destructive changes.
+- Verify the rollback target supports the resulting schema, stored file
+  formats and key packages. Deploy readers before enabling new writers.
+  Block automatic rollback to incompatible or known-insecure versions.
+- When the last completed deployment is safe, enable automatic rollback
+  through the [ECS deployment circuit breaker](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/deployment-circuit-breaker.html).
+  If smoke tests fail after rollout, GitHub Actions restores the recorded
+  compatible task definition. Verify recovery and alert the owner. If no
+  safe target exists, halt for manual recovery.
+- Keep compatible schema upgrades after application rollback. Never run
+  automatic production downgrades. Prefer a corrective migration. For
+  corruption, pause writes and cleanup, restore [RDS](#45-backup-and-recovery)
+  separately and reconcile S3 references, pending deletions and key versions
+  before cutover. Prevent obsolete credentials from becoming valid again.
+  Revoke sessions. Recover infrastructure through a reviewed Terraform plan.
 
 #### Future option — ECS on Fargate
 
@@ -1169,6 +1209,4 @@ finalizing the design.
 
 ## 6. Open Questions
 
-| Question | Needed before |
-| --- | --- |
-| How is a failed deployment rolled back, including its database migration? | The first production deployment |
+None.
