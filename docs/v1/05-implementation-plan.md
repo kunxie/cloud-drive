@@ -47,11 +47,19 @@ standard files from any authorized device.
 4. Build folders and enforce path locks for standard files before enabling
    transfers and deletion. Complete support for conversion locks in stage 3.
    Test resumable uploads, downloads, and previews.
-5. Add [Prometheus metrics and OpenTelemetry traces](02-system-design.md#44-monitoring).
-   Run a maximum-size transfer with synthetic data. Measure memory use,
-   throughput, and API responsiveness under load. Trace a failed storage
-   request and verify that test filenames and secrets never appear in
-   telemetry. Repeat with the collector offline.
+5. Set up [OpenTelemetry](02-system-design.md#44-monitoring) for metrics,
+   logs and traces. Verify Python logging and exporter compatibility on
+   ARM64 before pinning the Collector image. Check retention and sampling.
+   - Coordinate the scrape job and dashboard in `ai-homelab`. Confirm the
+     Mac mini can scrape every 15 seconds and other devices cannot. Check
+     that neither the OTLP receiver nor metrics are exposed on port 443.
+   - Trace a synthetic storage failure through FastAPI to S3. Find the
+     matching CloudWatch log by trace ID. Verify that unsampled failures
+     are logged once and no signal contains test filenames or secrets.
+   - Run a maximum-size transfer and measure memory, throughput and API
+     latency. Repeat with the Mac mini unreachable, the Collector stopped
+     and AWS telemetry exports blocked in separate trials. Confirm transfers
+     continue, queues stay bounded and AWS alerts work without the Mac mini.
 6. Configure health and cost alerts and
    [database backups](02-system-design.md#45-backup-and-recovery). Test a restore.
 
@@ -75,8 +83,8 @@ and unlock them from any authorized device.
    over HTTPS from authorized and unauthorized devices. Verify that the
    Vault serves only its own build and that main and API deployment roles
    cannot replace it. Test API calls and live updates from each frontend.
-   Check that neither frontend task role grants access to drive data. Repeat the load test with all three
-   containers running.
+   Check that neither frontend nor the Collector has drive data access.
+   Repeat the load test with all four containers running.
    Build [master password setup](#master-password-setup-and-verification),
    recovery, and session locking.
    Test [Vault authorization](02-system-design.md#vault-authorization)

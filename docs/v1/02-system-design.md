@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Status | Draft |
-| Revision | 0.25 |
+| Revision | 0.26 |
 | Owner | Kun Xie |
 | Last updated | 2026-12-31 |
 
@@ -44,7 +44,15 @@ flowchart TD
         serve["Tailscale Serve on host"] -->|Main assets| web["Main frontend container"]
         serve -->|Vault assets| secure["Secure Vault frontend container"]
         serve -->|API and SSE| app["FastAPI container"]
+        app -->|OTLP| collector["OpenTelemetry Collector Contrib"]
+        serve -->|Metrics only| collector
     end
+    subgraph mini["Mac mini - ai-homelab"]
+        grafana["Grafana"] -->|Query| prom["Prometheus"]
+    end
+    prom -->|HTTPS scrape over Tailscale| serve
+    collector -->|Logs| logs["CloudWatch Logs"]
+    collector -->|Traces| traces["AWS X-Ray"]
     app -->|Private network| db[("RDS for PostgreSQL")]
     app -->|S3 gateway endpoint| files[("S3 file bucket")]
     files -->|SSE-KMS| kms["AWS KMS"]
@@ -55,8 +63,8 @@ flowchart TD
 | Web interfaces | React and TypeScript, built with Vite | Main interface for standard use and [Secure Vault](#34-secure-vault) for protected operations |
 | Private access | Tailscale, with Tailscale Serve on the host | Keep the app off the public internet and provide HTTPS |
 | Application | Python and FastAPI served by Uvicorn in one container | API, live updates, and scheduled cleanup |
-| Observability | Prometheus and OpenTelemetry | Measure service health and trace requests across the API, database, and storage |
-| Compute | Amazon ECS on one EC2 instance | Run three application containers on one host |
+| Observability | [OpenTelemetry](#44-monitoring) | Route metrics to the Mac mini and logs and traces to AWS |
+| Compute | Amazon ECS on one EC2 instance | Run three application containers and one telemetry container |
 | Metadata | Amazon RDS for PostgreSQL | Folder structure, locks, transfers, and wrapped keys |
 | File bucket | Amazon S3 | Standard and encrypted file contents |
 | Infrastructure | Terraform | Repeatable, reviewable AWS setup |
@@ -66,14 +74,14 @@ flowchart TD
 
 | Decision | Reason | Alternatives rejected | Status |
 | --- | --- | --- | --- |
-| [Three containers on one EC2 instance using ECS](#43-deployment) | Keep V1 compute on one host while deploying the main frontend, Secure Vault, and API independently. | A shared host exposes all three to a host compromise. Revisit [Fargate](#future-option--ecs-on-fargate) for stronger isolation. | Decided |
+| [ECS on one EC2 instance](#43-deployment) | Keep V1 compute on one host while deploying the main frontend, Secure Vault, and API independently. | A shared host exposes all three to a host compromise. Revisit [Fargate](#future-option--ecs-on-fargate) for stronger isolation. | Decided |
 | Amazon RDS for PostgreSQL | Large atomic transactions for folder-wide changes, with managed backups | **Postgres in a container:** saves about $14 per month but leaves backups, upgrades, and recovery to the owner. Losing the database would make protected files permanently unreadable. **DynamoDB:** limits a [transaction](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/transaction-apis.html) to 100 items. | Decided |
 | RDS automated backups, kept for 30 days | Restore to a point in time with no export job to maintain | **Daily exports to an S3 backup bucket:** more to build and monitor. They would add a copy that can be restored outside AWS, which can be exported by hand if needed. | Decided |
 | Amazon S3 with [SSE-KMS](#42-network-and-access) for all files | Multipart uploads and control over which roles may use the storage key | S3-managed keys lack customer-managed key policies. | Decided |
 | Tailscale for V1 private access | Restricts access to authorized devices and verifies the owner under FR-1.1.1 | **AWS Client VPN:** its [hourly endpoint charge](https://aws.amazon.com/vpn/pricing/) exceeds the budget by itself. | Decided |
 | [Server-side Vault session](#vault-authorization) with an opaque HttpOnly cookie | Revoke Vault access independently of owner authentication. | A self-contained JWT would still need server-side checks for immediate revocation. | Decided |
 | One modular Python application using FastAPI | The API spends much of its time waiting on storage and database operations. One application can stream transfers and deliver events without a separate service for each. | **Java and Spring Boot:** also suitable, but Python shares tooling with potential future machine learning workloads. Maintaining two backend stacks adds work for a single owner. | Decided |
-| Prometheus for metrics and OpenTelemetry for tracing | Track transfer performance and identify which dependency delayed or failed a request. Keep existing AWS alerts. | **Logs alone:** harder to compare latency across requests or follow a transfer through multiple dependencies. | Decided |
+| [OpenTelemetry for metrics, logs and traces](#44-monitoring) | Reuse the Mac mini’s Prometheus and Grafana. Keep AWS exporters in the Collector so the application stays portable. | Running Prometheus on EC2 would avoid gaps during home outages but consume memory and disk on the application host. | Decided |
 | React, TypeScript, and Vite | The browser renders both interfaces from separate static builds. | **Next.js:** its main benefit is rendering pages on a server, which a private app for one owner does not need. It would normally add a second server to the instance. | Decided |
 | [Separate origins for the main interface and Secure Vault](#34-secure-vault) | Limit what compromised code in the main interface can read while the Vault is unlocked. | Two routes on one origin would share browser storage and allow scripts on either route to connect to the same shared workers. | Decided |
 | React Router for pages and links, and TanStack Query for server data | Every item needs its own link (FR-1.2.3), and a live update can mark a folder’s data as outdated so that it reloads | **A separate state library, such as Redux:** little state remains beyond server data. | Decided |
@@ -852,7 +860,8 @@ for each request and event stream under [Vault authorization](#vault-authorizati
   `svc:drive`, `svc:vault` and `svc:api`, each on TCP 443. Enable MagicDNS and HTTPS
   certificates. Advertise all three services from the same tagged EC2 host and
   approve the host for each service.
-- Route each hostname directly to its corresponding container.
+- Route each hostname on port 443 to its application container. Reserve a
+  separate port on the API hostname for [monitoring](#44-monitoring).
 - Use [Tailscale Serve](https://tailscale.com/kb/1312/serve) for HTTPS,
   which browser encryption requires. Have the application listen only on
   localhost. Allow no inbound traffic from the public internet and leave
@@ -943,19 +952,20 @@ Recheck permissions when clients refresh data.
 
 **V1 topology — Decided**
 
-Run three application containers on one EC2 instance using ECS. Each
-frontend serves its own static build. FastAPI serves neither build.
+Run three application containers and one OpenTelemetry Collector Contrib
+container on one EC2 instance using ECS.
+Each frontend serves its own static build. FastAPI serves neither build.
 Tailscale Serve runs on the host and routes private HTTPS traffic as
 shown in [the architecture diagram](#12-architecture).
 
-All three containers share the host kernel and HTTPS entry point.
+All four containers share the host kernel and trust the host configuration.
 [EC2 task roles cannot guarantee isolation](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task-iam-roles.html).
 An attacker who controls the host could replace Vault code and capture
 the next master password.
 
 **Deployment controls — Proposed**
 
-- Use one ECS service per container. Build and test each image in GitHub
+- Use one ECS service per container. Build and test application images in GitHub
   Actions, publish it to ECR and update only the corresponding service.
   Use short-lived AWS credentials and protect the Vault release workflow
   separately. Main and API deployments must have no permission to publish
@@ -987,24 +997,40 @@ plus networking and logging against the [V1 budget](#46-cost).
 
 **Status:** Decided
 
-- Use Prometheus to measure request latency and errors by route template,
-  active transfers, bytes transferred, resume outcomes, and the age of the
-  oldest pending cleanup task.
-- Use OpenTelemetry to trace sampled API requests through PostgreSQL and
-  S3. Correlate traces with structured CloudWatch logs by trace ID.
-- Keep CloudWatch health alerts and the monthly AWS Budgets alert.
-  Restrict metrics and trace collection to internal endpoints.
-- Allow only approved telemetry fields. Exclude file and folder names,
-  raw URLs, request bodies, SQL parameters, credentials, and keys from
-  logs, metrics, and traces. Never use item or request IDs as metric labels.
+Instrument FastAPI with the OpenTelemetry Python SDK. Bridge Python
+logging into the same pipeline. Send all three signals over OTLP to the
+local Collector. Keep its receiver private to the application network.
 
-**Proposed deployment**
+| Signal | Destination | Collection and retention |
+| --- | --- | --- |
+| Metrics | Mac mini Prometheus and Grafana | Scrape every 15 seconds. The shared store keeps up to three years or 50 GB, whichever limit comes first. |
+| Application logs | CloudWatch Logs | Export structured events and log failures independently of trace sampling. Retain for 14 days. |
+| Traces | [AWS X-Ray](https://docs.aws.amazon.com/xray/latest/devguide/xray-concepts.html) | Start with configurable 10% sampling of API requests. Standard trace retention is 30 days. |
 
-Start with Prometheus scraping a private application endpoint on the
-existing instance. Export sampled traces through an OpenTelemetry Collector.
-Bound retention, queues, and export timeouts. A monitoring outage must
-not block transfers. Measure resource use and choose the trace destination
-before production deployment.
+**Metrics and access**
+
+- Cloud Drive exposes the Collector’s [Prometheus exporter](https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/exporter/prometheusexporter)
+  through Tailscale Serve. Use `https://api.example.ts.net:9443/metrics`
+  as the proposed scrape target. Limit TCP 9443 to the Mac mini. Keep
+  metrics off the application port and OTLP off the tailnet.
+- The `ai-homelab` Ansible monitoring role owns the scrape job and Grafana
+  dashboard. Scraping grants no drive access and needs no AWS credentials.
+- Track request latency and errors by route template, active transfers,
+  bytes transferred, resume outcomes and age of the oldest cleanup task.
+
+**Privacy and availability**
+
+- Trace sampled API calls through PostgreSQL and S3. Correlate logs by
+  trace ID. Exclude health checks and SSE heartbeats from sampling.
+- Allowlist fields in both the application and Collector. Exclude names,
+  paths, raw URLs, request bodies, SQL parameters, cookies, authorization
+  headers, credentials and keys. Never use item, request or trace IDs as metric labels.
+- Give the Collector only the permissions needed to export telemetry.
+  Limit memory, queues, retries and export timeouts. Drop telemetry under
+  pressure before it can block file operations.
+- A Mac mini outage leaves gaps in metrics. Cloud Drive, AWS log and trace
+  export, CloudWatch health alerts and monthly AWS Budgets alerts remain independent
+  of the Mac mini.
 
 ### 4.5 Backup and recovery
 
@@ -1073,7 +1099,7 @@ observability dependencies against this policy before pinning versions.
 | --- | --- | --- |
 | Python | Select a supported stable release in stage 1 | Verify before pinning |
 | FastAPI, Uvicorn, Pydantic, SQLAlchemy, Alembic | Pin compatible versions together | Verify before pinning |
-| Prometheus and OpenTelemetry components | Select in stage 1 | Verify before pinning |
+| OpenTelemetry Python SDK, logging bridge and Collector Contrib exporters | Select in stage 1 | Verify before pinning |
 | PostgreSQL on RDS | 18 | February 2031 |
 | React, Vite, React Router, TanStack Query | Latest stable | No fixed date |
 | Terraform, Tailscale | Latest stable | No fixed date |
@@ -1104,6 +1130,5 @@ finalizing the design.
 
 | Question | Needed before |
 | --- | --- |
-| Where should sampled traces be stored, and what retention fits the budget? | The first production deployment |
 | How is a failed deployment rolled back, including its database migration? | The first production deployment |
 | What are the performance targets for the main operations? | Finalizing the [API design](03-api-design.md) |
