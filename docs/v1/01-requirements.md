@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Status | In Progress |
-| Revision | 0.106 |
+| Revision | 0.107 |
 | Owner | Kun Xie |
 | Last updated | 2026-12-31 |
 
@@ -796,8 +796,7 @@ File safety has only non-functional requirements. See [6.9](#69-file-safety).
 
 ## 6. Non-Functional Requirements
 
-Subsection numbers match the categories in section 5. Categories without
-non-functional requirements are omitted.
+Subsections use the shared [category numbers](../README.md#categories).
 
 ### 6.1 Access control
 
@@ -846,6 +845,21 @@ non-functional requirements are omitted.
 | NFR-9.3.1 | Preview isolation | Preview only validated formats on the [preview list](#supported-formats). Isolate previews so file content cannot read other files, access the owner’s session, or modify the drive. | ![Proposed][proposed] |
 | NFR-9.4.1 | Download safety | If preview is unsupported, fails, or cannot be isolated, offer the original as a download attachment without displaying it inline. | ![Proposed][proposed] |
 
+### 6.12 Performance
+
+Measure each operation under the [reference conditions](02-system-design.md#48-performance-budgets).
+For a P95 target, at least 95% of observations should meet the time shown.
+V1 requires measurement and review of misses. The numbers remain provisional
+until benchmark results support making them release criteria.
+
+| ID | Quality | Initial budget | &numsp;&numsp;Status&numsp;&numsp; |
+| --- | --- | --- | --- |
+| NFR-12.1.1 | Browsing | P95 time to a usable first view ≤ 3 s, folder navigation ≤ 1 s and first visible preview of a supported image up to 2 MiB ≤ 2 s. | ![Proposed][proposed] |
+| NFR-12.1.2 | Protected access | P95 time from password submission to unlock ≤ 3 s, session restoration ≤ 1 s and manual lock to hiding protected data in the current view ≤ 200 ms. | ![Proposed][proposed] |
+| NFR-12.1.3 | Live updates | P95 time from a successful change to the updated view on another connected, active device ≤ 2 s. | ![Proposed][proposed] |
+| NFR-12.2.1 | Transfer feedback | P95 time to first visible progress ≤ 1 s for uploads and downloads. Target automatic upload resumption within 5 s of connectivity returning during the resume window. | ![Proposed][proposed] |
+| NFR-12.2.2 | Transfer speed | Target sustained upload and download rates of at least 5 MiB/s for standard files and 3 MiB/s for protected files, measured separately in each direction. | ![Proposed][proposed] |
+
 ### Operating constraints
 
 - The first release is cloud-hosted and requires an internet connection.
@@ -860,8 +874,7 @@ a representative sample of documents, photos, videos, and archives. Target
 all in-scope scenarios passing, zero mismatched downloads, and zero
 unauthorized reads. Record sample sizes, platforms, browser versions, and results for each combination in NFR-8.5.1.
 
-Subsection numbers match the categories and groups in section 5. Groups
-without acceptance criteria are omitted.
+Subsections use the same category and group numbers as the requirements.
 
 ### 7.1 Access control
 
@@ -1201,6 +1214,22 @@ without acceptance criteria are omitted.
 | ID | Given | When | Then | Covers | &numsp;&numsp;Status&numsp;&numsp; |
 | --- | --- | --- | --- | --- | --- |
 | AC-9.3.1 | A test PDF contains embedded actions | The owner requests a preview | The app isolates the preview or offers download only. No embedded action runs, no other file or session data is exposed, and the drive stays unchanged. | NFR-9.2.1, NFR-9.3.1, NFR-9.4.1 | ![Proposed][proposed] |
+
+### 7.12 Performance
+
+#### 7.12.1 Responsiveness
+
+| ID | Given | When | Then | Covers | &numsp;&numsp;Status&numsp;&numsp; |
+| --- | --- | --- | --- | --- | --- |
+| AC-12.1.1 | The reference library is loaded | Launch the drive, browse folders and preview a small image. Repeat navigation during a large transfer. | Record per-operation P95 by platform and review misses separately under load. | NFR-12.1.1 | ![Proposed][proposed] |
+| AC-12.1.2 | A profile has verified the drive | Unlock, refresh while unlocked and manually lock with a protected preview open. | Record each P95 and review misses. Confirm the preview closes and protected details disappear. | NFR-12.1.2, FR-7.2.1 | ![Proposed][proposed] |
+| AC-12.1.3 | Two active devices display the same folder | Rename a file on one device. | Measure when the other device displays the new name, record P95 and review misses. | NFR-12.1.3, FR-8.3.1 | ![Proposed][proposed] |
+
+#### 7.12.2 File transfers
+
+| ID | Given | When | Then | Covers | &numsp;&numsp;Status&numsp;&numsp; |
+| --- | --- | --- | --- | --- | --- |
+| AC-12.2.1 | Standard and protected test files are available | Upload and download each file. In separate runs, interrupt uploads and reconnect within the resume window. | Record first-progress P95, throughput and time to resume. Review misses and verify every download matches the original. | NFR-12.2.1, NFR-12.2.2, NFR-6.1.1 | ![Proposed][proposed] |
 
 ## 8. Open Questions
 

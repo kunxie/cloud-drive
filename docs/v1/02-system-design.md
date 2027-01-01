@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Status | Draft |
-| Revision | 0.26 |
+| Revision | 0.27 |
 | Owner | Kun Xie |
 | Last updated | 2026-12-31 |
 
@@ -1113,6 +1113,47 @@ observability dependencies against this policy before pinning versions.
 - **MinIO** and **LocalStack** were rejected for local S3 because their open
   source repositories are archived.
 
+### 4.8 Performance budgets
+
+**Status:** Proposed
+
+Benchmark one owner on up to three connected devices with one upload at
+a time. Use 10,000 synthetic files and folders containing up to 1,000
+items each. Test every browser and platform in NFR-8.5.1 over a direct
+Tailscale connection with at least 100 Mbps available in each direction
+and round-trip latency at most 50 ms. These conditions define a repeatable
+test workload. They impose no library or device limits on the owner.
+
+**API latency**
+
+Measure at least 100 requests per operation. Time FastAPI processing from
+request receipt to response readiness, including database and storage
+calls. Exclude client network time and file payload streaming. Measure
+deletion through the commit that removes the item from view. Background
+storage cleanup is tracked separately.
+
+| Operation | P95 budget |
+| --- | ---: |
+| Read file metadata | 200 ms |
+| Create a folder or rename a file or folder | 300 ms |
+| List a folder, move one file or delete one file | 500 ms |
+| Initialize an upload or download | 500 ms |
+
+Measure [user-visible budgets](01-requirements.md#612-performance) end to
+end, including network, rendering and client-side encryption where applicable.
+Count original file bytes over elapsed transfer time, excluding setup and
+deliberate outages. Measure resume delay separately until data starts moving.
+
+**EC2 resource guardrails**
+
+- Target average host CPU utilization at or below 10% while idle and 80%
+  during sustained transfers. Keep normal host memory use at or below 80%.
+- Stream files through bounded buffers. Compare peak memory across file
+  sizes at fixed concurrency. Memory must not grow in proportion to file size.
+- Require zero out-of-memory events and zero application crashes during
+  maximum-size transfers (FC-3.2.2). Preserve security and integrity checks
+  regardless of timing results.
+
 ## 5. Risks and Prototypes
 
 Complete the prototypes on the supported browsers (NFR-8.5.1) before
@@ -1131,4 +1172,3 @@ finalizing the design.
 | Question | Needed before |
 | --- | --- |
 | How is a failed deployment rolled back, including its database migration? | The first production deployment |
-| What are the performance targets for the main operations? | Finalizing the [API design](03-api-design.md) |

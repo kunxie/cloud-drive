@@ -171,6 +171,7 @@ they are not a pair. The Covers column shows what each AC verifies.
 | 9 | File safety | 9.1 Content validation, 9.2 Execution prevention, 9.3 Preview isolation, 9.4 Download safety |
 | 10 | Trash and recovery | 10.1 Trash bin |
 | 11 | Backup and disaster recovery | 11.1 Drive backup and restore |
+| 12 | Performance | 12.1 Responsiveness, 12.2 File transfers |
 
 #### Groups
 

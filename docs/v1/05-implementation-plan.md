@@ -31,6 +31,7 @@ standard files from any authorized device.
 | Download and preview | FR-5.1.1, FR-5.1.2, FR-6.1.1, FR-6.2.1, FR-6.2.2, FC-5.2.1, FC-6.1.1, NFR-6.1.1, NFR-6.1.2 |
 | Folders and naming | FR-2.1.1, FR-2.2.1, FR-2.2.2, FR-2.3.1, FR-2.3.3, FC-2.1.1, FC-2.1.2, FC-3.1.1 through FC-3.1.10, FC-3.2.1, FC-3.2.2, FC-3.3.1 |
 | Access, safety, and layout | FR-1.1.1, FR-8.1.1, FR-8.2.1, NFR-8.4.1, NFR-8.5.1, NFR-9.1.1, NFR-9.1.2, NFR-9.2.1, NFR-9.3.1, NFR-9.4.1 |
+| Performance | NFR-12.1.1 |
 
 1. Create the Python project with uv and the [dependency checks](02-system-design.md#47-dependencies).
    Serve a FastAPI health endpoint with Uvicorn. Run Ruff, strict type
@@ -73,6 +74,7 @@ and unlock them from any authorized device.
 | Transfers and deletion | FR-2.3.2, FR-4.6.1 through FR-4.6.3, FR-6.3.1 |
 | Protection and sessions | FR-7.1.3, FR-7.2.1 through FR-7.2.3, FR-7.2.5 through FR-7.2.7, FC-7.2.1 |
 | Password and recovery | FR-7.3.1, FR-7.3.2, FR-7.3.5, FR-7.3.6, FR-7.4.1 through FR-7.4.4, FR-7.4.6, FC-7.3.1 through FC-7.3.5 |
+| Performance | NFR-12.1.2, NFR-12.2.1, NFR-12.2.2 |
 | Privacy | NFR-7.1.1, NFR-7.1.2, NFR-7.1.4, NFR-7.3.1 |
 
 1. Finalize the [encryption design](02-system-design.md#33-encryption) from the
@@ -122,6 +124,7 @@ and existing items can gain or lose protection.
 | --- | --- |
 | Locks and conflicts | FR-2.4.1 through FR-2.4.5, FR-6.2.3, FC-2.4.1 |
 | Live updates | FR-5.5.1, FR-5.5.2, FR-8.3.1, FR-8.3.2 |
+| Performance | NFR-12.1.3 |
 | Direct links | FR-1.2.1 through FR-1.2.3, NFR-1.2.1 |
 | Protection changes | FR-7.1.1, FR-7.1.2, FR-7.1.4 through FR-7.1.6, FR-7.2.4, FR-7.2.8, FR-7.5.1 through FR-7.5.7, NFR-7.1.3 |
 
@@ -131,6 +134,27 @@ and existing items can gain or lose protection.
 4. Add protection conversion and removal, which depend on the locks.
    Extend the navigation prompt to active and resumable conversions.
    Run AC-7.2.22 through AC-7.2.24, including mobile tab suspension tests.
+
+## Performance verification
+
+Use the [reference workload and API budgets](02-system-design.md#48-performance-budgets)
+and [acceptance scenarios](01-requirements.md#712-performance). Review misses
+after each stage before proposing any numeric release threshold.
+
+1. **Stage 1.** Establish the AWS baseline with standard files. Drive API
+   requests with k6 and collect server timings from unsampled latency
+   histograms. Record browser timings separately using the Performance API.
+   Compare idle and transfer CPU and memory in Grafana. Test increasing
+   file sizes through 10 GiB and repeat folder navigation under load.
+2. **Stage 2.** Repeat transfers with protected files. Test unlock,
+   restoration, lock, first progress and interrupted upload recovery on
+   each supported browser and device. Verify download integrity.
+3. **Stage 3.** Measure cross-device refresh from the successful change
+   to the updated view. Repeat earlier benchmarks on the release build.
+
+Record the build, device, browser, network measurements, sample counts,
+error counts and results by operation. Keep failures visible alongside
+latencies. Investigate misses and rerun after changes.
 
 ## Master password setup and verification
 
