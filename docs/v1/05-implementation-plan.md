@@ -74,11 +74,15 @@ and unlock them from any authorized device.
    over HTTPS from authorized and unauthorized devices. Verify that the
    Vault serves only its own build and that main and API deployment roles
    cannot replace it. Test API calls and live updates from each frontend.
-   Verify that requests from unauthorized browser origins fail. Check that neither frontend task
-   role grants access to drive data. Repeat the load test with all three
+   Check that neither frontend task role grants access to drive data. Repeat the load test with all three
    containers running.
    Build [master password setup](#master-password-setup-and-verification),
    recovery, and session locking.
+   Test [Vault authorization](02-system-design.md#vault-authorization)
+   in Safari and Chrome. Verify that the main origin cannot use a valid
+   Vault cookie for protected reads or changes. Reject forged state changes,
+   invalid origins and expired or revoked sessions. Confirm that a backend
+   restart locks the Vault and that locked uploads still follow FR-4.6.1.
 3. Deliver credential changes through the [notification workers](02-system-design.md#323-live-updates).
    Verify one connection per open interface per profile, cross-device locking,
    recovery key replacement and reconnection before enabling protected files

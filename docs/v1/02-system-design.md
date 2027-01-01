@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Status | Draft |
-| Revision | 0.21 |
+| Revision | 0.22 |
 | Owner | Kun Xie |
 | Last updated | 2026-12-31 |
 
@@ -71,6 +71,7 @@ flowchart TD
 | RDS automated backups, kept for 30 days | Restore to a point in time with no export job to maintain | **Daily exports to an S3 backup bucket:** more to build and monitor. They would add a copy that can be restored outside AWS, which can be exported by hand if needed. | Decided |
 | Amazon S3 with [SSE-KMS](#42-network-and-access) for all files | Multipart uploads and control over which roles may use the storage key | S3-managed keys lack customer-managed key policies. | Decided |
 | Tailscale for V1 private access | Restricts access to authorized devices and verifies the owner under FR-1.1.1 | **AWS Client VPN:** its [hourly endpoint charge](https://aws.amazon.com/vpn/pricing/) exceeds the budget by itself. | Decided |
+| [Server-side Vault session](#vault-authorization) with an opaque HttpOnly cookie | Revoke Vault access independently of owner authentication. | A self-contained JWT would still need server-side checks for immediate revocation. | Decided |
 | One modular Python application using FastAPI | The API spends much of its time waiting on storage and database operations. One application can stream transfers and deliver events without a separate service for each. | **Java and Spring Boot:** also suitable, but Python shares tooling with potential future machine learning workloads. Maintaining two backend stacks adds work for a single owner. | Decided |
 | Prometheus for metrics and OpenTelemetry for tracing | Track transfer performance and identify which dependency delayed or failed a request. Keep existing AWS alerts. | **Logs alone:** harder to compare latency across requests or follow a transfer through multiple dependencies. | Decided |
 | React, TypeScript, and Vite | The browser renders both interfaces from separate static builds. | **Next.js:** its main benefit is rendering pages on a server, which a private app for one owner does not need. It would normally add a second server to the instance. | Decided |
@@ -524,7 +525,8 @@ previewed, and resumed without loading them whole.
 **Status:** Proposed<br>
 **Covers:** FR-7.2.1 through FR-7.2.7, FC-7.2.1
 
-The diagram shows the existing restoration proposal within Secure Vault.
+[Vault authorization](#vault-authorization) is decided. The diagram shows
+one proposal for restoring the decryption key within Secure Vault.
 Compare it with keeping the unlocked key only in a separate Vault worker
 shared across Vault tabs. That option removes the temporary IndexedDB copy
 and server-held wrapping key, but losing the worker requires a fresh unlock.
@@ -584,9 +586,8 @@ sequenceDiagram
 - Use Web Crypto for session wrapping and IndexedDB via `idb` for the
   encrypted copy and initialization vector (IV). Keep the master password
   and plaintext drive private key in browser memory only.
-- Use a host-only, opaque session ID cookie with `Secure`, `HttpOnly`,
-  `SameSite=Strict` and `Path=/`. Require private network access and the
-  matching cookie for restoration. Restrict key requests to the Vault origin.
+- Require a valid [Vault session](#vault-authorization) and the Vault
+  origin for restoration. The cookie alone cannot decrypt a file.
 - Keep wrapping keys in one active Uvicorn worker. Exclude keys and cookies
   from logs and traces. Send key responses with `Cache-Control: no-store`.
   A restart or deployment locks every session. Reject stale responses and
@@ -786,7 +787,7 @@ tailnet’s DNS name prefix.
 
 Both frontends make cross-origin requests to the API. Allow only the two
 frontend origins in the API’s CORS policy. Enforce authorization separately
-for each request and event stream. See [open questions](#6-open-questions).
+for each request and event stream under [Vault authorization](#vault-authorization).
 
 **Private routing — Proposed**
 
@@ -834,13 +835,50 @@ for each request and event stream. See [open questions](#6-open-questions).
 - In V1, isolate Tailscale-based owner verification at the API boundary.
   Pass the verified owner to drive operations so they can enforce ownership
   independently of the network.
-- Before exposing either frontend or the API to the internet, replace the
-  network-based identity check with authenticated sessions. Verify access
-  on [every request](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html),
-  including direct links, transfers and event streams. Test that signed-out
-  clients cannot read or change drive data.
+- For public access, use a centralized identity provider for OpenID
+  Connect sign-in. Send its JWT access token in the Authorization bearer
+  header. FastAPI [validates the access token](https://www.rfc-editor.org/rfc/rfc9068.html#section-4)
+  including signature, issuer, audience and expiry. Check permissions on
+  every request, including transfers, direct links and live updates.
+- For operations requiring unlock, also require a Vault session bound to
+  the same account. Reject mismatches and revoke the associated Vault
+  session on sign-out. Test that signed-out clients cannot access data.
 - Keep the database and S3 bucket private. Signing in grants no automatic
   Vault unlock. Account recovery and decryption key recovery stay separate.
+
+#### Vault authorization
+
+**Status:** Decided
+
+V1 verifies the owner through Tailscale. FastAPI checks ownership and
+the requested operation on every request. V1 requires no JWT.
+
+| Request | Required access |
+| --- | --- |
+| Standard operations and filtered live updates | Verified owner on either frontend. Never grant unlocked access to the main frontend, even if the browser sends the cookie. |
+| Protect a standard item or upload a protected file into a standard folder | Verified owner using the Vault. Allow while locked under FR-7.1.1 and FR-4.6.1. |
+| Browse protected folders or start protected downloads | Verified owner, exact Vault origin and active Vault session for that owner. |
+| Remove protection | Also require fresh master password verification and confirmation under FR-7.1.4. |
+| Continue an authorized operation after lock | Limit authorization to that operation under FR-7.2.4. |
+
+After verifying unlock proof, FastAPI issues a fresh, opaque random ID
+in a [host-only session cookie](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html)
+named `__Host-vault-session` on the API host. Set `Secure`, `HttpOnly`,
+`SameSite=Strict` and `Path=/`, with no Domain attribute. The Vault sends
+credentialed requests. The cookie contains no keys or account token.
+
+Keep sessions in one Uvicorn worker for V1. Enforce the shared inactivity
+deadline and [lock rules](01-requirements.md#browser-session-behavior)
+on the server. Revoke on lock, invalidate all sessions on password change
+or reset, and require a fresh unlock after a backend restart. Stream
+traffic and background requests never extend the deadline.
+
+Check the exact browser Origin on Vault requests and state changes.
+Reject missing, opaque or unapproved origins for those requests.
+Require [CSRF protection](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html)
+on state changes. Restrict credentialed CORS to the Vault origin.
+[Notification streams](#323-live-updates) require owner access only.
+Recheck permissions when clients refresh data.
 
 ### 4.3 Deployment
 
@@ -1007,7 +1045,6 @@ finalizing the design.
 
 | Question | Needed before |
 | --- | --- |
-| How will FastAPI authorize requests and event streams from both frontends while keeping unlocked Vault access exclusive to the Vault? | Designing [API access](#42-network-and-access) |
 | How will the Vault verify the drive public key independently of FastAPI? | Building [Secure Vault](#34-secure-vault) |
 | How can same-tab navigation avoid interrupting an active upload, download or protection conversion when the current page must stay open (FR-4.3.1, FR-6.3.1, FR-7.5.4)? | Implementing [protected navigation](#34-secure-vault) |
 | Which [session option](#334-unlocked-sessions) preserves the unlock deadline across navigation, refresh and the last-tab grace period without giving the main origin access to Vault keys? | Finalizing Vault sessions |
