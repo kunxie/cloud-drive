@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Status | Draft |
-| Revision | 0.22 |
+| Revision | 0.23 |
 | Owner | Kun Xie |
 | Last updated | 2026-12-31 |
 
@@ -454,14 +454,14 @@ finalizing the file format.
 #### 3.3.1 Keys
 
 **Status:** Proposed<br>
-**Covers:** FR-4.6.1, FR-7.1.1, FR-7.3.1, FR-7.4.1, NFR-7.1.1
+**Covers:** FR-4.6.1, FR-7.1.1, FR-7.3.1, FR-7.3.5, FR-7.3.6, FR-7.4.1, NFR-7.1.1
 
 Each protected item has its own key. A drive key pair wraps those keys, so
 a locked session can protect an item but cannot read one.
 
 | Key | Purpose | Where it is kept |
 | --- | --- | --- |
-| Drive public key | Lets a locked session protect items | Service, readable |
+| Drive public key | Lets a verified profile protect items while locked | Vault IndexedDB, with a public copy on the service |
 | Drive private key | Opens every item key | Service, wrapped twice, once by the master password and once by the recovery key |
 | Item key | Encrypts one item’s name, metadata, and contents | Service, wrapped by the drive public key |
 
@@ -478,6 +478,42 @@ a locked session can protect an item but cannot read one.
   24-character format in the [recovery key dialog](01-requirements.md#recovery-key-dialog).
 - Use AES-256-GCM for contents, metadata, and wrapped keys, and P-256 key
   agreement for the drive key pair. Both are built into browsers.
+
+##### Drive public key verification
+
+**Status:** Decided (FR-7.3.5, FR-7.3.6)
+
+Pin the drive public key in the Vault so a compromised API cannot silently
+redirect new protected uploads to a key it controls.
+
+1. During setup, authenticate the public key together with the private key
+   in both the password and recovery packages. After setup succeeds, store
+   the locally generated public key and its SHA-256 fingerprint in Vault
+   IndexedDB, scoped to this drive and browser profile.
+2. On a new profile or missing local record, require the master password.
+   Authenticate and open the password package locally, verify that the keys
+   form a pair and compare the public key with the service copy before
+   pinning. A normal unlock can complete this step. Never trust a fingerprint
+   supplied by FastAPI as proof. Discard temporary secrets after verification
+   if the session stays locked.
+3. Before starting protection, compare the service key with the pin. Use
+   only the verified local key to wrap item keys. Keep the pin across locks,
+   refreshes, password changes, resets and recovery key regeneration.
+4. On mismatch, block new protected operations, preserve the pin and warn
+   the owner. Never retry with a replacement key or fall back to standard
+   storage. Recovery must preserve the same key pair.
+
+This assumes trusted Vault code and local storage. Pinning alone cannot
+detect rollback to a previously valid package. Review the package format,
+key-pair checks and canonical public key encoding before implementation.
+
+**Future unlock methods — Deferred (FR-7.3.7)**
+
+Evaluate passkeys with WebAuthn PRF support or device-protected keys
+authorized by Face ID or Touch ID. Each method would protect another copy
+of the same drive private key. Retain recovery access. Email, SMS and
+authenticator codes can verify identity but need a separate mechanism
+to recover the decryption key.
 
 #### 3.3.2 Key operations
 
@@ -729,7 +765,7 @@ or move files into a separate library.
 **How isolation works**
 
 - Select sensitive files inside the Vault before upload. Encrypt locally,
-  including when uploading while locked into a standard folder.
+  including locked uploads after [browser verification](#drive-public-key-verification).
 - Keep credentials, key operations and protected previews inside the Vault.
   Never send plaintext or keys back to the main interface. Check protected
   requests at the API because a page on another origin can still initiate
@@ -821,6 +857,8 @@ for each request and event stream under [Vault authorization](#vault-authorizati
 - Require [SSE-KMS](https://docs.aws.amazon.com/AmazonS3/latest/userguide/UsingKMSEncryption.html)
   for every object. Configure a customer-managed symmetric key as the bucket
   default and deny uploads that override the encryption mode or key.
+- Enable [S3 Bucket Keys](https://docs.aws.amazon.com/AmazonS3/latest/userguide/bucket-key.html)
+  to reduce KMS requests. Use the bucket ARN for encryption context checks.
 - Limit the application role to the required data key and decrypt operations
   through S3 for this bucket. Keep key administration separate.
 - S3 removes its storage layer on authorized reads. Protected objects still
@@ -856,7 +894,7 @@ the requested operation on every request. V1 requires no JWT.
 | Request | Required access |
 | --- | --- |
 | Standard operations and filtered live updates | Verified owner on either frontend. Never grant unlocked access to the main frontend, even if the browser sends the cookie. |
-| Protect a standard item or upload a protected file into a standard folder | Verified owner using the Vault. Allow while locked under FR-7.1.1 and FR-4.6.1. |
+| Protect a standard item or upload a protected file into a standard folder | Verified owner using the Vault. Allow while locked after FR-7.3.5 verification. |
 | Browse protected folders or start protected downloads | Verified owner, exact Vault origin and active Vault session for that owner. |
 | Remove protection | Also require fresh master password verification and confirmation under FR-7.1.4. |
 | Continue an authorized operation after lock | Limit authorization to that operation under FR-7.2.4. |
@@ -1045,7 +1083,6 @@ finalizing the design.
 
 | Question | Needed before |
 | --- | --- |
-| How will the Vault verify the drive public key independently of FastAPI? | Building [Secure Vault](#34-secure-vault) |
 | How can same-tab navigation avoid interrupting an active upload, download or protection conversion when the current page must stay open (FR-4.3.1, FR-6.3.1, FR-7.5.4)? | Implementing [protected navigation](#34-secure-vault) |
 | Which [session option](#334-unlocked-sessions) preserves the unlock deadline across navigation, refresh and the last-tab grace period without giving the main origin access to Vault keys? | Finalizing Vault sessions |
 | Where should sampled traces be stored, and what retention fits the budget? | The first production deployment |

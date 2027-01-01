@@ -39,6 +39,7 @@ standard files from any authorized device.
 2. Create the AWS environment with Terraform, including the network, ECS,
    storage, and private access. Verify that both single-part and multipart
    uploads use the selected [S3 encryption key](02-system-design.md#42-network-and-access).
+   Check that both paths use S3 Bucket Keys.
    Deploy the [main frontend and API](02-system-design.md#43-deployment)
    separately through GitHub Actions. Check both services over Tailscale.
 3. Define the [API](03-api-design.md) and [data model](04-data-model.md) for
@@ -63,7 +64,7 @@ and unlock them from any authorized device.
 | --- | --- |
 | Transfers and deletion | FR-2.3.2, FR-4.6.1 through FR-4.6.3, FR-6.3.1 |
 | Protection and sessions | FR-7.1.3, FR-7.2.1 through FR-7.2.3, FR-7.2.5 through FR-7.2.7, FC-7.2.1 |
-| Password and recovery | FR-7.3.1, FR-7.3.2, FR-7.4.1 through FR-7.4.4, FR-7.4.6, FC-7.3.1 through FC-7.3.5 |
+| Password and recovery | FR-7.3.1, FR-7.3.2, FR-7.3.5, FR-7.3.6, FR-7.4.1 through FR-7.4.4, FR-7.4.6, FC-7.3.1 through FC-7.3.5 |
 | Privacy | NFR-7.1.1, NFR-7.1.2, NFR-7.1.4, NFR-7.3.1 |
 
 1. Finalize the [encryption design](02-system-design.md#33-encryption) from the
@@ -87,7 +88,12 @@ and unlock them from any authorized device.
    Verify one connection per open interface per profile, cross-device locking,
    recovery key replacement and reconnection before enabling protected files
    on multiple devices.
-4. Add protected uploads, folders, previews, and downloads.
+4. Implement [drive public key verification](02-system-design.md#drive-public-key-verification)
+   before protected uploads. Test new and cleared profiles, a substituted
+   public key with a matching service fingerprint, and mismatched key pairs.
+   Verify that both recovery and password changes preserve the pin.
+5. Add protected uploads, folders, previews, and downloads.
+   Run AC-7.3.10 and AC-7.3.11 here and AC-7.3.12 during stage 3.
 
 ### Stage 3: concurrent use and conversion
 

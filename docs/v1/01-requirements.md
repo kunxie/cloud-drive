@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Status | In Progress |
-| Revision | 0.104 |
+| Revision | 0.105 |
 | Owner | Kun Xie |
 | Last updated | 2026-12-31 |
 
@@ -443,7 +443,7 @@ This is a summary. The requirements below have the full rules.
 
 | ID | Feature | Requirement | &numsp;&numsp;Status&numsp;&numsp; |
 | --- | --- | --- | --- |
-| FR-4.6.1 | Starting while locked | Allow standard and protected uploads into a standard folder while locked. To start an upload into a protected folder, unlock the session with the master password first. | ![Proposed][proposed] |
+| FR-4.6.1 | Starting while locked | While locked, allow standard uploads into a standard folder. Allow protected uploads there after browser verification (FR-7.3.5). To start an upload into a protected folder, unlock the session with the master password first. | ![Proposed][proposed] |
 | FR-4.6.2 | Session lock during upload | A manual or automatic session lock leaves active uploads running while the page stays open. Previously authorized uploads can resume while locked under FR-4.3.1. A session lock never changes the FC-4.3.1 deadline. | ![Proposed][proposed] |
 | FR-4.6.3 | Progress while locked | Keep progress visible. For protected uploads, show “Protected File” and the percentage. Hide filenames and destination paths, including in completion and error messages. Standard uploads keep their filenames. | ![Proposed][proposed] |
 
@@ -551,7 +551,7 @@ folder. Lock status belongs to the browser session.
 
 | ID | Feature | Requirement | &numsp;&numsp;Status&numsp;&numsp; |
 | --- | --- | --- | --- |
-| FR-7.1.1 | Selection | The owner can protect files before upload, folders at creation, and existing standard files or folders. Once the master password is set, the owner can add protection to existing standard items while locked without entering the password. The session stays locked. Show which items are protected. | ![Proposed][proposed] |
+| FR-7.1.1 | Selection | The owner can protect files before upload, folders at creation, and existing standard files or folders. After browser verification (FR-7.3.5), the owner can add protection to existing standard items while locked without entering the password. The session stays locked. Show which items are protected. | ![Proposed][proposed] |
 | FR-7.1.2 | Inheritance | A protected folder automatically protects every file and subfolder inside it, at every level. This includes items added or moved in later. Moving in standard items follows FR-7.5.1. | ![Proposed][proposed] |
 | FR-7.1.3 | Moves | Files and folders stay protected when moved out of a protected folder. Everything inside a moved folder stays protected too. | ![Proposed][proposed] |
 | FR-7.1.4 | Removal | Removing protection makes only the selected file or folder standard. Existing contents stay protected. The owner must enter the master password and confirm, even when unlocked. Items inside a protected folder must stay protected. Removing protection from a file follows FR-7.5.7. | ![Proposed][proposed] |
@@ -675,6 +675,9 @@ This is a summary. The requirements above and the rules below have the full deta
 | FR-7.3.2 | Master password | Use the same form for setup, changes, and resets. Require the current recovery key to change or reset the password, even when unlocked. Enter the new password twice. Apply the [master password policy](#master-password-policy). Preserve access to existing protected items. | ![Proposed][proposed] |
 | FR-7.3.3 | Password assistance | Offer a strength meter and advanced password analysis. | ![Deferred][deferred] |
 | FR-7.3.4 | Password history | Check new passwords against previously used passwords. | ![Deferred][deferred] |
+| FR-7.3.5 | Browser verification | Setup verifies the current browser profile. On a new device, new profile, or after clearing site data, require the master password once before adding protection. A successful unlock also verifies the profile. Canceling or failing verification starts no protected operation. Standard use remains available. | ![Proposed][proposed] |
+| FR-7.3.6 | Unexpected encryption key | If the drive’s encryption key differs from the verified key, warn the owner and block new protected operations. Never accept a replacement automatically. | ![Proposed][proposed] |
+| FR-7.3.7 | Alternative unlock methods | Let the owner enroll another way to unlock protected items while retaining recovery access. | ![Deferred][deferred] |
 
 ##### Master password policy
 
@@ -993,7 +996,7 @@ without acceptance criteria are omitted.
 
 | ID | Given | When | Then | Covers | &numsp;&numsp;Status&numsp;&numsp; |
 | --- | --- | --- | --- | --- | --- |
-| AC-4.6.1 | The session is locked and protection is set up | The owner uploads a file with protection enabled into a standard folder, then tries to upload into a protected folder | The first upload succeeds and appears as “Locked File.” The second requires unlocking before the folder opens. Files uploaded there inherit protection. | FR-4.6.1, FR-7.1.2, FR-7.2.1 | ![Proposed][proposed] |
+| AC-4.6.1 | The session is locked in a verified browser profile | The owner uploads a file with protection enabled into a standard folder, then tries to upload into a protected folder | The first upload succeeds and appears as “Locked File.” The second requires unlocking before the folder opens. Files uploaded there inherit protection. | FR-4.6.1, FR-7.1.2, FR-7.2.1 | ![Proposed][proposed] |
 | AC-4.6.2 | An upload into a protected folder is progressing and a protected preview is open | In separate trials the owner selects Lock or leaves all tabs in the session idle for five minutes | The preview closes and the folder becomes inaccessible. The upload continues as “Protected File” with an updating percentage. Neither the filename nor the destination path appears during transfer or on completion. | FR-4.1.2, FR-4.6.2, FR-4.6.3, FR-7.2.1, FR-7.2.2, FR-7.2.4 | ![Proposed][proposed] |
 | AC-4.6.3 | A protected upload loses its connection and the session locks with the page open | In separate trials the connection returns before the original resume deadline or at the deadline | Before the deadline the upload resumes automatically without unlocking. At the deadline a fresh upload is required. Neither outcome reveals the filename or destination path. | FR-4.3.1, FR-4.6.2, FR-4.6.3, FC-4.3.1 | ![Proposed][proposed] |
 | AC-4.6.4 | A standard file is uploading into a standard folder | The owner locks the session | The filename and progress remain visible and the upload continues to completion. | FR-4.6.2, FR-4.6.3 | ![Proposed][proposed] |
@@ -1063,11 +1066,11 @@ without acceptance criteria are omitted.
 | AC-7.1.6 | A protected upload or folder conversion is underway | Encryption fails midway | The app reports failure, preserves existing originals, sends no standard upload, and shows no false success or folder protection status. | NFR-7.1.3 | ![Proposed][proposed] |
 | AC-7.1.7 | A protected folder at the root contains a file and a subfolder | The owner removes protection from the parent, then adds a file and a folder to both the parent and the existing subfolder using the defaults | The parent becomes standard. Its existing file and subfolder stay protected. New items are standard in the parent and protected in the existing subfolder. | FR-7.1.2, FR-7.1.4 | ![Proposed][proposed] |
 | AC-7.1.8 | The session is locked or locks before confirmation | The owner tries to rename or move a protected file, a protected folder, or a standard folder containing a protected item | Nothing changes until the owner unlocks. After unlocking, valid renames and moves succeed and protected items stay protected. | FR-2.2.1, FR-7.1.3, FR-7.1.5 | ![Proposed][proposed] |
-| AC-7.1.9 | The master password is set and the session is locked | Protect an existing standard file and a standard folder containing both standard and protected items | Both changes succeed without a password prompt. The session stays locked and shows “Locked File” and “Locked Folder” without revealing protected details. After unlocking, the owner can verify that every descendant is protected. | FR-7.1.1, FR-7.1.2, FR-7.2.1 | ![Proposed][proposed] |
+| AC-7.1.9 | The session is locked in a verified browser profile | Protect an existing standard file and a standard folder containing both standard and protected items | Both changes succeed without a password prompt. The session stays locked and shows “Locked File” and “Locked Folder” without revealing protected details. After unlocking, the owner can verify that every descendant is protected. | FR-7.1.1, FR-7.1.2, FR-7.2.1 | ![Proposed][proposed] |
 | AC-7.1.10 | Two unlocked devices show a standard folder with nested standard and protected items | Add protection on one device while checking the folder on the other. Force a failure midway, reload both devices, then retry successfully. | Neither device sees a partial change. After failure, the owner sees an error and each item retains its original protection setting. On success, the folder and all descendants become protected together. | FR-7.1.2, FR-7.1.6, NFR-7.1.3 | ![Proposed][proposed] |
 | AC-7.1.11 | Two unlocked devices show a protected folder at the root with nested contents | Confirm removal of folder protection on one device while checking the folder on the other. Force a failure midway, reload both devices, then retry successfully. | Both devices show the folder and all descendants as protected until removal succeeds. The failure is reported. On success, only the selected folder becomes standard. | FR-7.1.4, FR-7.1.6, NFR-7.1.3 | ![Proposed][proposed] |
 | AC-7.1.12 | A folder contains a protected file whose name is known to the tester | While locked, try to create a standard folder with that name and inspect the service response. Separately, use only a copy of the stored drive data to try to read or confirm the name. | The conflict shows only the FC-3.1.10 message. The response reveals nothing else about the conflicting item. The copied data neither reveals the name nor confirms the guess. | FC-3.1.4, FC-3.1.10, NFR-7.1.4 | ![Proposed][proposed] |
-| AC-7.1.13 | The master password is set, the session is locked, and a standard file and a protected folder share a parent folder | Try to move the file into the protected folder and cancel the unlock prompt. Retry and unlock with the master password. In a separate trial, protect the file in place while locked. | Canceling leaves the file standard and in its original location. After unlocking, the owner can see the destination’s name and complete the move, and the file becomes protected. Protecting the file in place succeeds without a password prompt and the session stays locked. | FR-2.2.1, FR-7.1.1, FR-7.1.2, FR-7.1.5 | ![Proposed][proposed] |
+| AC-7.1.13 | The browser profile is verified, the session is locked, and a standard file and a protected folder share a parent folder | Try to move the file into the protected folder and cancel the unlock prompt. Retry and unlock with the master password. In a separate trial, protect the file in place while locked. | Canceling leaves the file standard and in its original location. After unlocking, the owner can see the destination’s name and complete the move, and the file becomes protected. Protecting the file in place succeeds without a password prompt and the session stays locked. | FR-2.2.1, FR-7.1.1, FR-7.1.2, FR-7.1.5 | ![Proposed][proposed] |
 
 #### 7.7.2 Session lock
 
@@ -1108,6 +1111,9 @@ without acceptance criteria are omitted.
 | AC-7.3.7 | The local list contains a length-valid example from each blocked category | During setup, change, and reset, submit each example and an otherwise valid passphrase containing one example | Each complete match fails with an explanation. The longer unlisted passphrase passes. Rejections preserve existing credentials. | FC-7.3.3, FC-7.3.4 | ![Proposed][proposed] |
 | AC-7.3.8 | A valid master password has been set | Advance the test clock by a year and unlock with the same password | Protected items unlock without a forced password change. | FC-7.3.5 | ![Proposed][proposed] |
 | AC-7.3.9 | Test passwords are unique and identifiable | Inspect requests, logs, and analytics during accepted and rejected entries in all three flows | Screening runs locally with no remote lookup. No password appears in requests, logs, or analytics. | NFR-7.1.1, NFR-7.3.1 | ![Proposed][proposed] |
+| AC-7.3.10 | Protection is set up in another profile | In a fresh profile, try a protected upload into a standard folder. Cancel, try a wrong password, then verify successfully. Lock, refresh and repeat. Clear site data and retry. | No upload starts on cancellation or failure. Standard uploads remain available. The verified profile can upload while locked without another prompt until site data is cleared. | FR-7.3.5, FR-4.6.1 | ![Proposed][proposed] |
+| AC-7.3.11 | A verified profile is locked | Present a different drive encryption key and attempt a protected upload. Reload and retry. | Both attempts show a security warning. No protected data is uploaded and the trusted key remains unchanged. | FR-7.3.6, FR-4.6.1 | ![Proposed][proposed] |
+| AC-7.3.12 | The owner has verified a browser profile | Change or reset the master password, then add protection to a standard file in place while locked. | The existing key remains trusted and the session stays locked. No new verification prompt appears. | FR-7.3.5, FR-7.1.1, FR-7.2.3 | ![Proposed][proposed] |
 
 #### 7.7.4 Recovery key
 
