@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Status | Draft |
-| Revision | 0.17 |
+| Revision | 0.18 |
 | Owner | Kun Xie |
 | Last updated | 2026-12-31 |
 
@@ -68,7 +68,7 @@ flowchart TD
 | Amazon RDS for PostgreSQL | Large atomic transactions for folder-wide changes, with managed backups | **Postgres in a container:** saves about $14 per month but leaves backups, upgrades, and recovery to the owner. Losing the database would make protected files permanently unreadable. **DynamoDB:** limits a [transaction](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/transaction-apis.html) to 100 items. | Decided |
 | RDS automated backups, kept for 30 days | Restore to a point in time with no export job to maintain | **Daily exports to an S3 backup bucket:** more to build and monitor. They would add a copy that can be restored outside AWS, which can be exported by hand if needed. | Decided |
 | Amazon S3 with [SSE-KMS](#42-network-and-access) for all files | Multipart uploads and control over which roles may use the storage key | S3-managed keys lack customer-managed key policies. | Decided |
-| Tailscale for private access | Keeps the app off the public internet | **AWS Client VPN:** its [hourly endpoint charge](https://aws.amazon.com/vpn/pricing/) exceeds the budget by itself. | Decided |
+| Tailscale for V1 private access | Restricts access to authorized devices and verifies the owner under FR-1.1.1 | **AWS Client VPN:** its [hourly endpoint charge](https://aws.amazon.com/vpn/pricing/) exceeds the budget by itself. | Decided |
 | One modular Python application using FastAPI | The API spends much of its time waiting on storage and database operations. One application can stream transfers, serve the web interface, and deliver events without a separate service for each. | **Java and Spring Boot:** also suitable, but Python shares tooling with potential future machine learning workloads. Maintaining two backend stacks adds work for a single owner. | Decided |
 | Prometheus for metrics and OpenTelemetry for tracing | Track transfer performance and identify which dependency delayed or failed a request. Keep existing AWS alerts. | **Logs alone:** harder to compare latency across requests or follow a transfer through multiple dependencies. | Decided |
 | React, TypeScript, and Vite | The browser renders both interfaces from separate static builds. | **Next.js:** its main benefit is rendering pages on a server, which a private app for one owner does not need. It would normally add a second server to the instance. | Decided |
@@ -804,14 +804,22 @@ fake password prompt on the main site.
 - S3 removes its storage layer on authorized reads. Protected objects still
   contain Vault ciphertext. KMS cannot recover the drive private key.
 
-**Future accounts**
+**Transition to public access**
 
-- V1 stays private. Keep drive ownership explicit, and resolve the current
-  owner in one place that every operation uses.
-- A future version can then add sign-in and a public entry point without
-  changing file, folder, or encryption logic. A public URL must still
-  require authorization for every drive operation, and each new account
-  should start with its own private drive.
+- Keep both frontends and the API behind Tailscale throughout V1 and
+  subsequent releases until the [public access prerequisites](01-requirements.md#access-roadmap)
+  are met. Account management and a security review with passing tests
+  are required before the transition.
+- In V1, isolate Tailscale-based owner verification at the API boundary.
+  Pass the verified owner to drive operations so they can enforce ownership
+  independently of the network.
+- Before exposing either frontend or the API to the internet, replace the
+  network-based identity check with authenticated sessions. Verify access
+  on [every request](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html),
+  including direct links, transfers and event streams. Test that signed-out
+  clients cannot read or change drive data.
+- Keep the database and S3 bucket private. Signing in grants no automatic
+  Vault unlock. Account recovery and decryption key recovery stay separate.
 
 ### 4.3 Deployment
 

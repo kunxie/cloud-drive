@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Status | In Progress |
-| Revision | 0.103 |
+| Revision | 0.104 |
 | Owner | Kun Xie |
 | Last updated | 2026-12-31 |
 
@@ -82,11 +82,16 @@ recovery key safe.
 - **Recover from a forgotten password.** Use the saved recovery key to set
   a new master password and regain access to protected files.
 
-### Possible future access options
+### Access roadmap
 
-The owner could sign in at a public URL without joining a private network.
-Separately, the service could let other people register and manage their own
-private drives. Neither capability has a scheduled release.
+V1 requires private network access. Future versions will stay private
+until account management is in place and the security controls for
+public access have been reviewed and tested. The owner can then sign in
+over the public internet. Files stay private, and protected items still
+require a separate unlock. No release is scheduled for this transition.
+
+Registration for other users and public file sharing remain separate
+possibilities outside V1.
 
 For V2, consider passkeys, authenticator app codes, and email codes for
 owner verification or account recovery. Regaining account access alone
