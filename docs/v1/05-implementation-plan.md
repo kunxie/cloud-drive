@@ -37,7 +37,9 @@ standard files from any authorized device.
    checks, and pytest in GitHub Actions. Test Alembic migrations and
    SQLAlchemy transactions against PostgreSQL with Testcontainers.
 2. Create the AWS environment with Terraform, including the network, ECS,
-   storage, and private access. Deploy the application through GitHub Actions and check its health.
+   storage, and private access. Verify that both single-part and multipart
+   uploads use the selected [S3 encryption key](02-system-design.md#42-network-and-access).
+   Deploy the application through GitHub Actions and check its health.
 3. Define the [API](03-api-design.md) and [data model](04-data-model.md) for
    standard files. Leave room for protected items.
 4. Build folders and enforce path locks for standard files before enabling
@@ -59,17 +61,19 @@ and unlock them from any authorized device.
 | Area | Requirements |
 | --- | --- |
 | Transfers and deletion | FR-2.3.2, FR-4.6.1 through FR-4.6.3, FR-6.3.1 |
-| Protection and sessions | FR-7.1.3, FR-7.2.1 through FR-7.2.3, FR-7.2.5, FR-7.2.6, FC-7.2.1 |
+| Protection and sessions | FR-7.1.3, FR-7.2.1 through FR-7.2.3, FR-7.2.5 through FR-7.2.7, FC-7.2.1 |
 | Password and recovery | FR-7.3.1, FR-7.3.2, FR-7.4.1 through FR-7.4.4, FR-7.4.6, FC-7.3.1 through FC-7.3.5 |
 | Privacy | NFR-7.1.1, NFR-7.1.2, NFR-7.1.4, NFR-7.3.1 |
 
 1. Finalize the [encryption design](02-system-design.md#33-encryption) from the
    prototype results.
-2. Build [master password setup](#master-password-setup-and-verification),
+2. Isolate [Secure Vault](02-system-design.md#34-secure-vault) from the
+   main interface. Build [master password setup](#master-password-setup-and-verification),
    recovery, and session locking.
-3. Deliver credential changes over the [shared event stream](02-system-design.md#323-live-updates).
-   Verify cross-device locking, recovery key replacement, and reconnection
-   before enabling protected files on multiple devices.
+3. Deliver credential changes through the [notification workers](02-system-design.md#323-live-updates).
+   Verify one connection per open interface per profile, cross-device locking,
+   recovery key replacement and reconnection before enabling protected files
+   on multiple devices.
 4. Add protected uploads, folders, previews, and downloads.
 
 ### Stage 3: concurrent use and conversion

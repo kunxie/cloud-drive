@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Status | Draft |
-| Revision | 0.14 |
+| Revision | 0.17 |
 | Owner | Kun Xie |
 | Last updated | 2026-12-31 |
 
@@ -20,8 +20,8 @@ Each decision and topic has one status: **Proposed** (awaiting review),
 
 Cloud Drive is a private web app for storing, previewing, and selectively
 encrypting personal files. Its one owner reaches it from a Mac, iPhone, or
-iPad through a private network. One application on AWS serves the web
-interface and API, with metadata in PostgreSQL and file contents in S3.
+iPad through a private network. Two frontend origins present one Cloud Drive
+experience. They use one API on AWS, with metadata in PostgreSQL and files in S3.
 
 ### 1.1 Design drivers
 
@@ -38,19 +38,21 @@ interface and API, with metadata in PostgreSQL and file contents in S3.
 
 ```mermaid
 flowchart TD
-    devices["Owner's devices"] -->|HTTPS over Tailscale| serve
+    main["Main interface"] -->|HTTPS over Tailscale| serve
+    vault["Secure Vault"] -->|HTTPS over Tailscale| serve
     subgraph ec2["EC2 instance"]
         serve["Tailscale Serve"] --> app["Application container"]
     end
     app -->|Private network| db[("RDS for PostgreSQL")]
     app -->|S3 gateway endpoint| files[("S3 file bucket")]
+    files -->|SSE-KMS| kms["AWS KMS"]
 ```
 
 | Component | Technology | Responsibility |
 | --- | --- | --- |
-| Web interface | React and TypeScript, built with Vite | Encryption, previews, and session state in the browser |
+| Web interfaces | React and TypeScript, built with Vite | Main interface for standard use and [Secure Vault](#34-secure-vault) for protected operations |
 | Private access | Tailscale, with Tailscale Serve on the host | Keep the app off the public internet and provide HTTPS |
-| Application | Python and FastAPI served by Uvicorn in one container | Web interface delivery, API, live updates, and scheduled cleanup |
+| Application | Python and FastAPI served by Uvicorn in one container | Main interface delivery, API, live updates, and scheduled cleanup |
 | Observability | Prometheus and OpenTelemetry | Measure service health and trace requests across the API, database, and storage |
 | Compute | Amazon ECS on one EC2 instance | Run and replace the application container |
 | Metadata | Amazon RDS for PostgreSQL | Folder structure, locks, transfers, and wrapped keys |
@@ -65,19 +67,20 @@ flowchart TD
 | Amazon ECS on one EC2 instance | Managed container deployment with no added fee, and an EC2 free trial | **Amazon EKS:** its [hourly cluster fee](https://aws.amazon.com/eks/pricing/) exceeds the budget by itself. **ECS on Fargate:** less maintenance, but no equivalent free trial, so it exceeds the budget with RDS. The container can move there later. | Decided |
 | Amazon RDS for PostgreSQL | Large atomic transactions for folder-wide changes, with managed backups | **Postgres in a container:** saves about $14 per month but leaves backups, upgrades, and recovery to the owner. Losing the database would make protected files permanently unreadable. **DynamoDB:** limits a [transaction](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/transaction-apis.html) to 100 items. | Decided |
 | RDS automated backups, kept for 30 days | Restore to a point in time with no export job to maintain | **Daily exports to an S3 backup bucket:** more to build and monitor. They would add a copy that can be restored outside AWS, which can be exported by hand if needed. | Decided |
-| Amazon S3 for file contents | Durable storage with multipart uploads | – | Decided |
+| Amazon S3 with [SSE-KMS](#42-network-and-access) for all files | Multipart uploads and control over which roles may use the storage key | S3-managed keys lack customer-managed key policies. | Decided |
 | Tailscale for private access | Keeps the app off the public internet | **AWS Client VPN:** its [hourly endpoint charge](https://aws.amazon.com/vpn/pricing/) exceeds the budget by itself. | Decided |
 | One modular Python application using FastAPI | The API spends much of its time waiting on storage and database operations. One application can stream transfers, serve the web interface, and deliver events without a separate service for each. | **Java and Spring Boot:** also suitable, but Python shares tooling with potential future machine learning workloads. Maintaining two backend stacks adds work for a single owner. | Decided |
 | Prometheus for metrics and OpenTelemetry for tracing | Track transfer performance and identify which dependency delayed or failed a request. Keep existing AWS alerts. | **Logs alone:** harder to compare latency across requests or follow a transfer through multiple dependencies. | Decided |
-| Single-page app with React, TypeScript, and Vite | Encryption, previews, and session state run in the browser. The build produces static files that the application serves from the same container. | **Next.js:** its main benefit is rendering pages on a server, which a private app for one owner does not need. It would normally add a second server to the instance. | Decided |
+| React, TypeScript, and Vite | The browser renders both interfaces from separate static builds. | **Next.js:** its main benefit is rendering pages on a server, which a private app for one owner does not need. It would normally add a second server to the instance. | Decided |
+| [Separate origins for the main interface and Secure Vault](#34-secure-vault) | Limit what compromised code in the main interface can read while the Vault is unlocked. | Two routes on one origin would share browser storage and allow scripts on either route to connect to the same shared workers. | Decided |
 | React Router for pages and links, and TanStack Query for server data | Every item needs its own link (FR-1.2.3), and a live update can mark a folder’s data as outdated so that it reloads | **A separate state library, such as Redux:** little state remains beyond server data. | Decided |
 | Testcontainers with PostgreSQL and S3Mock for tests and local development | Tests run against real PostgreSQL, with one setup for laptops and GitHub Actions | **H2 in-memory database:** could hide PostgreSQL-specific bugs in locks and transactions. **MinIO** and **LocalStack:** see [4.7](#47-dependencies). | Decided |
 | Use established, actively maintained libraries, checked under the [dependency policy](#47-dependencies) | They solve common problems more reliably than custom code | **Custom code:** only when no suitable library exists. | Decided |
-| Serve all scripts from the application | The page handles the master password and keys, so any included code could read them | **Loading scripts from other sites:** a compromised site could steal keys. | Decided |
+| Serve scripts only from each interface’s own origin | The Vault handles the master password and keys, so any included code could read them | **Loading scripts from other sites:** a compromised site could steal keys. | Decided |
 | [Native previews with sandboxed PDFs](#317-preview-isolation) | Keeps rendering in the browser without a separate preview service | Consider a separate preview origin if browser tests reveal isolation gaps. | Decided |
 | Terraform and GitHub Actions | Repeatable infrastructure and tested deployments | – | Decided |
 | Send all file traffic through the application | Keeps file access inside the private network (FR-1.1.1), and lets the application see when each transfer starts and ends | **Presigned S3 URLs:** they work for anyone who has the link, and S3 would have to accept requests from the public internet. Reconsider them if the drive becomes public. | Decided |
-| Server-Sent Events for live updates, with one connection per browser session | Pages only need to receive notifications. Changes still go through the API. It is a web standard that needs no extra service. Sharing one connection avoids the browser’s limit of about six per site over HTTP/1.1. | **Polling:** updates arrive late, and most requests are wasted. **WebSockets:** two-way messages are not needed. | Decided |
+| One [Server-Sent Events connection](#323-live-updates) per open interface per browser profile | Tabs on the same origin share a notification worker. Each interface keeps its own access rules. | **Polling:** updates arrive late, and most requests are wasted. **WebSockets:** two-way messages are not needed. | Decided |
 | Heartbeats to detect interrupted uploads and conversions | A browser that crashes or loses power cannot report it. Without detection, its upload would block new ones. | **Relying on a message when the page closes:** it is never sent after a crash, power loss, or lost connection. | Decided |
 | Client-side encryption for protected items | A copy of the stored data reveals no protected contents or names (NFR-7.1.1) | **Server-side encryption only:** simpler, and allows thumbnails and search, but the service would handle readable files and keys. | Decided |
 | One drive key pair | A locked session can protect items without being able to read them | – | Proposed |
@@ -87,7 +90,8 @@ flowchart TD
 Keep HTTP handlers, drive operations, and storage adapters in separate
 modules of the same application. Use Pydantic for request validation,
 SQLAlchemy for PostgreSQL access, and Alembic for schema migrations.
-Serve the React build and API from the same origin.
+Serve the main interface and API from the same origin. Secure Vault has a
+separate origin.
 
 Use bounded buffers for transfers. Keep blocking storage calls off the
 event loop and release database connections before waiting on file data
@@ -365,26 +369,29 @@ change based on an outdated view, even after the other lock is released.
 
 #### 3.2.3 Live updates
 
-**Status:** Proposed<br>
+**Status:** Decided<br>
 **Covers:** FR-5.5.1, FR-5.5.2, FR-7.2.3, FR-7.2.6, FR-7.4.6, FR-8.3.1, FR-8.3.2
 
-Each browser session keeps one Server-Sent Events (SSE) connection to the
-owner’s stream, through the same private access checks as the API. All tabs
-in the session share it. A notification prompts each page to fetch the
-current state.
+Each open interface shares one Server-Sent Events (SSE) connection across
+its tabs in a browser profile. A [SharedWorker](https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker)
+can serve only tabs on the same origin, so opening both interfaces uses
+two connections. Each browser profile on each device has its own connections.
 
 ```mermaid
 flowchart LR
-    app["Application"] -->|One SSE connection| worker["Shared worker"]
-    worker --> tab1["Tab 1"]
-    worker --> tab2["Tab 2"]
-    worker --> tab3["Tab 3"]
+    app["FastAPI"] -->|SSE| main["Main notification worker"]
+    app -->|SSE| vault["Vault notification worker"]
+    main --> m1["Main tab 1"]
+    main --> m2["Main tab 2"]
+    vault --> v1["Vault tab 1"]
+    vault --> v2["Vault tab 2"]
 ```
 
 **How it works**
 
-1. Hold the connection in a [shared worker](https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker),
-   which passes each notification to every open tab.
+1. Apply the API access checks to each stream independently. Each worker
+   passes notifications only to tabs on its origin. Neither worker handles
+   encryption keys or receives decrypted protected data.
 2. Record a notification in the same transaction as each shared state
    change. After commit, deliver it to every connected session, including
    the one that made the change.
@@ -433,9 +440,9 @@ finalizing the file format.
 
 **Limits of this design**
 
-- Encryption protects against someone who obtains the stored data. It does
-  not protect against someone who controls the running service, because they
-  could change the code sent to the browser.
+- Copies of stored data alone cannot unlock protected files. Malicious
+  code running in the Vault or on the device could capture passwords or
+  decrypted data. See [Secure Vault](#34-secure-vault).
 - The service can see the approximate size, number, and folder placement of
   protected items. Locked sessions must not receive these sizes (FR-7.2.1).
 - Old database backups contain older wrapped keys. Someone with such a
@@ -513,8 +520,15 @@ previewed, and resumed without loading them whole.
 
 #### 3.3.4 Unlocked sessions
 
-**Status:** Decided<br>
-**Covers:** FR-7.2.1 through FR-7.2.6, FC-7.2.1
+**Status:** Proposed<br>
+**Covers:** FR-7.2.1 through FR-7.2.7, FC-7.2.1
+
+The diagram shows the existing restoration proposal within Secure Vault.
+Compare it with keeping the unlocked key only in a separate Vault worker
+shared across Vault tabs. That option removes the temporary IndexedDB copy
+and server-held wrapping key, but losing the worker requires a fresh unlock.
+Test both against FC-7.2.1 before changing the [session rules](01-requirements.md#browser-session-behavior).
+The [notification worker](#323-live-updates) is separate in either case.
 
 The **session ID** identifies the browser session. The **session wrapping
 key** encrypts a temporary copy of the drive private key so a refresh or
@@ -522,8 +536,8 @@ another tab can restore access during the same unlocked session.
 
 ```mermaid
 sequenceDiagram
-    participant B as Browser tabs
-    participant D as IndexedDB
+    participant B as Vault tabs
+    participant D as Vault IndexedDB
     participant S as FastAPI memory
 
     Note over B,S: Unlock with the master password
@@ -571,7 +585,7 @@ sequenceDiagram
   and plaintext drive private key in browser memory only.
 - Use a host-only, opaque session ID cookie with `Secure`, `HttpOnly`,
   `SameSite=Strict` and `Path=/`. Require private network access and the
-  matching cookie for restoration. Restrict key requests to the app origin.
+  matching cookie for restoration. Restrict key requests to the Vault origin.
 - Keep wrapping keys in one active Uvicorn worker. Exclude keys and cookies
   from logs and traces. Send key responses with `Cache-Control: no-store`.
   A restart or deployment locks every session. Reject stale responses and
@@ -579,8 +593,8 @@ sequenceDiagram
 
 **Locking across tabs**
 
-- Use BroadcastChannel for state changes only. Each tab enforces the
-  [session deadlines](01-requirements.md#browser-session-behavior) locally.
+- Use BroadcastChannel for state changes between Vault tabs only.
+  Each tab enforces the [session deadlines](01-requirements.md#browser-session-behavior) locally.
   Lock immediately on manual lock or confirmed connectivity loss, even if
   the service cannot be reached. Invalidate any pending session on reconnect
   before allowing restoration. A live update disconnect alone follows FR-7.2.6.
@@ -680,6 +694,55 @@ device and stage a readable copy, then switch in the same way.
 | Adding protection does not succeed | Delete the staged copies through [abandoned upload cleanup](#313-abandoned-upload-cleanup). |
 | Removing protection does not succeed | Start deleting the staged readable copy immediately. |
 
+### 3.4 Secure Vault
+
+**Status:** Decided<br>
+**Covers:** FR-7.2.7, FR-4.6.1, NFR-1.2.1, NFR-7.1.1, NFR-7.1.2
+
+Secure Vault is the internal name for the origin that handles protected
+operations. Both frontends use Cloud Drive branding, controls, item IDs,
+folder paths and navigation. The owner never has to choose an application
+or move files into a separate library.
+
+**Navigation (FR-7.2.7)**
+
+1. Open a protected item on the Vault origin in the current tab unless
+   the owner requests a new tab. Pass only the opaque [item link](#315-direct-links).
+2. Recheck access and lock state in the Vault. After any required unlock,
+   continue directly to the requested folder or preview.
+3. On Back or preview close, restore the appropriate folder under FR-5.1.1.
+   The Vault can render a mixed folder, including its standard items, so
+   returning to a parent need not unload the Vault or expose protected names
+   to the main origin. An origin change alone never resets the inactivity
+   timer or counts as closing the last Cloud Drive tab.
+
+**Why two interfaces**
+
+| Benefit | What changes |
+| --- | --- |
+| Limit exposure if the main interface is compromised | The browser’s [same-origin policy](https://developer.mozilla.org/en-US/docs/Web/Security/Defenses/Same-origin_policy) prevents a script in the main interface from directly reading the Vault page or its IndexedDB. For example, a compromised photo gallery cannot read a document open in a Vault tab. |
+| Limit disclosure across tabs | Pages on the main origin receive only generic labels for protected items. Only the Vault can render unlocked names and previews. |
+| Reduce the code trusted with secrets | The Vault can load only the code needed for protected operations. A dependency used only by the main interface never runs on the page that accepts the master password. |
+
+**How isolation works**
+
+- Select sensitive files inside the Vault before upload. Encrypt locally,
+  including when uploading while locked into a standard folder.
+- Keep credentials, key operations and protected previews inside the Vault.
+  Never send plaintext or keys back to the main interface. Check protected
+  requests at the API because a page on another origin can still initiate
+  requests. A link alone cannot authorize a download or change.
+- Isolate Vault code delivery and deployment permissions from the main
+  application. A separate hostname alone cannot prevent a compromised
+  application from replacing scripts if it also publishes the Vault.
+
+**Trade-offs and limits**
+
+We maintain two builds and [two notification connections](#323-live-updates) when both
+interfaces are open in one profile. This separation cannot protect against
+malicious code in the Vault itself, a compromised browser or device, or a
+fake password prompt on the main site.
+
 ## 4. Infrastructure and Operations
 
 ### 4.1 Environments
@@ -730,6 +793,16 @@ device and stage a readable copy, then switch in the same way.
   and restrict file reads and writes to that endpoint and the instance’s role.
 - Keep secrets in AWS Systems Manager Parameter Store, outside the
   repository and container images.
+
+**S3 encryption**
+
+- Require [SSE-KMS](https://docs.aws.amazon.com/AmazonS3/latest/userguide/UsingKMSEncryption.html)
+  for every object. Configure a customer-managed symmetric key as the bucket
+  default and deny uploads that override the encryption mode or key.
+- Limit the application role to the required data key and decrypt operations
+  through S3 for this bucket. Keep key administration separate.
+- S3 removes its storage layer on authorized reads. Protected objects still
+  contain Vault ciphertext. KMS cannot recover the drive private key.
 
 **Future accounts**
 
@@ -796,7 +869,7 @@ remains deferred (FR-11.1.1).
 
 **Status:** Decided
 
-Estimated on 2026-12-28 for `us-east-1` with 200 GB of files. Confirm prices
+Base estimate from 2026-12-28 for `us-east-1` with 200 GB of files. Confirm prices
 in the AWS Pricing Calculator before creating resources.
 
 | Item | During the trial | After the trial |
@@ -805,13 +878,15 @@ in the AWS Pricing Calculator before creating resources.
 | Instance disk and public IP address | $6 | $6 |
 | RDS `db.t4g.micro` with 20 GB | $14 | $14 |
 | S3 storage | $5 | $5 |
-| **Total** | **$25** | **$37** |
+| [One KMS key](https://aws.amazon.com/kms/pricing/) before rotation | $1 | $1 |
+| **Total** | **$26** | **$38** |
 
 - The [EC2 free trial](https://aws.amazon.com/ec2/faqs/) covers 750
   `t4g.small` hours per month through December 31, 2027. It keeps the total
-  within the [operating budget](01-requirements.md#operating-constraints).
-- Each additional 100 GB of files costs about $2.30 per month. About 400 GB
-  reaches the top of the budget during the trial.
+  within the [operating budget](01-requirements.md#operating-constraints) before extras.
+- Each additional 100 GB of files costs about $2.30 per month.
+- Allow separately for KMS requests, key rotations and any additional
+  Vault hosting costs.
 - The estimate excludes telemetry storage and export. Measure those costs
   and the memory used by monitoring before finalizing the instance size.
 - Review the budget and hosting choices before the trial ends.
@@ -863,13 +938,16 @@ finalizing the design.
 | Native viewers may fail under isolation or allow active content. | **[Preview isolation](#317-preview-isolation):** test standard and protected formats on each supported browser and device, especially PDFs. Verify that embedded content cannot run, contact external sites, access the session, read other files, or change the drive. Check that locking closes protected previews. | Offer download only for the affected format and browser. | Not started |
 | iPhone and iPad may run out of memory or stop early when saving a large protected file (FC-6.1.1). | **Large protected download:** save a protected 10 GiB file on each device. | Lower the file size limit (FC-3.2.2) for all files. | Not started |
 | The browser’s own player may not play or seek a protected video (FC-5.2.1). | **Protected video preview:** play and seek a protected 500 MiB video on every device. | Lower the video preview limit for all files. | Not started |
-| A shared worker may stop or miss notifications when iPhone or iPad suspends the browser (FR-8.3.2). | **Shared event stream:** open several tabs, suspend and resume the browser, and check that every tab becomes current. | Open the event stream in one tab and pass notifications to the others. | Not started |
-| A session may not survive a refresh, or may not lock on time after closing, crashing, or suspension (FC-7.2.1). | **Session refresh:** try each case on every device. | Revisit the grace period with the owner. | Not started |
+| A shared worker may stop or miss notifications when iPhone or iPad suspends the browser (FR-8.3.2). | **Shared event stream:** count one stream for several main tabs, then two after opening several Vault tabs in the same profile. Suspend and resume. Check for duplicate streams, missed updates and protected data in main tabs. | Elect one tab per origin to share notifications with its peers. | Not started |
+| A session may not survive a refresh, or may not lock on time after closing, crashing, or suspension (FC-7.2.1). | **Session refresh:** compare the two [Vault session options](#334-unlocked-sessions) on every device, including loss of the worker. | Revisit the grace period with the owner. | Not started |
 
 ## 6. Open Questions
 
 | Question | Needed before |
 | --- | --- |
+| How will the Vault serve its own build privately, authenticate API requests and verify the drive public key independently of FastAPI? | Building [Secure Vault](#34-secure-vault) |
+| How can same-tab navigation avoid interrupting an active upload, download or protection conversion when the current page must stay open (FR-4.3.1, FR-6.3.1, FR-7.5.4)? | Implementing [protected navigation](#34-secure-vault) |
+| Which [session option](#334-unlocked-sessions) preserves the unlock deadline across navigation, refresh and the last-tab grace period without giving the main origin access to Vault keys? | Finalizing Vault sessions |
 | Where should sampled traces be stored, and what retention fits the budget? | The first production deployment |
 | How is a failed deployment rolled back, including its database migration? | The first production deployment |
 | What are the performance targets for the main operations? | Finalizing the [API design](03-api-design.md) |

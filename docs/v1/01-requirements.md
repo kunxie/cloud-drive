@@ -3,16 +3,17 @@
 | Field | Value |
 | --- | --- |
 | Status | In Progress |
-| Revision | 0.101 |
+| Revision | 0.103 |
 | Owner | Kun Xie |
-| Last updated | 2026-12-30 |
+| Last updated | 2026-12-31 |
 
 ## 1. Overview
 
 Cloud Drive is a private, cross-platform cloud storage service for storing,
 organizing, previewing, retrieving, and selectively encrypting personal files.
 
-V1 provides **a responsive web interface** for desktop and mobile browsers.
+V1 provides one responsive web application. Standard and protected items
+share the same folder hierarchy, visual design, and navigation.
 Future versions may add native apps for iOS, macOS, and other platforms.
 
 ## 2. Problem Statement
@@ -86,6 +87,11 @@ recovery key safe.
 The owner could sign in at a public URL without joining a private network.
 Separately, the service could let other people register and manage their own
 private drives. Neither capability has a scheduled release.
+
+For V2, consider passkeys, authenticator app codes, and email codes for
+owner verification or account recovery. Regaining account access alone
+must never reveal encrypted files. Any additional way to unlock protected
+items needs its own key recovery design. These options are outside V1.
 
 ## 5. Functional Requirements
 
@@ -567,6 +573,7 @@ copies encrypted.
 | FR-7.2.4 | Operations during session lock | A manual session lock or inactivity timeout never interrupts an authorized operation already underway. The same rule applies on every device when the master password changes or is reset. Uploads, downloads, and file or folder changes, including protection changes, continue without another password prompt. Authorization covers only the original operation. Keep protected details hidden under FR-7.2.1. Completion never unlocks the session. | ![Proposed][proposed] |
 | FR-7.2.5 | Inactivity warning | Show a countdown in all tabs of the unlocked session before the inactivity timer expires. The warning interval is configurable and defaults to 20 seconds. “Stay Unlocked” resets the shared timer without a password. “Lock Now” locks the session immediately. The warning itself never extends the deadline. | ![Proposed][proposed] |
 | FR-7.2.6 | Connectivity loss | Apply the [connectivity loss and recovery rules](#connectivity-loss-and-recovery) immediately on confirmed loss of access to Cloud Drive. If only live updates disconnect and the drive remains reachable, reconnect automatically without changing the session’s lock status or inactivity deadline. | ![Proposed][proposed] |
+| FR-7.2.7 | Protected item navigation | Open protected items in the current tab by default. The owner may choose another tab. If locked, prompt for the master password and continue to the requested item after unlocking. Returning to standard files preserves the session’s lock status and existing inactivity deadline. | ![Proposed][proposed] |
 
 **Constraints**
 
@@ -1081,6 +1088,7 @@ without acceptance criteria are omitted.
 | AC-7.2.18 | A previously unlocked device has locked after losing connectivity | Change or reset the master password on another device, then reconnect the first device and try both passwords. | The first device refreshes and stays locked. The old password fails and only the new password unlocks protected items. | FR-7.2.3, FR-7.2.6, FR-8.3.2 | ![Proposed][proposed] |
 | AC-7.2.19 | An unlocked session has been idle for four minutes | Interrupt only live updates while Cloud Drive remains reachable. Restore updates before the inactivity deadline. | Updates reconnect automatically. The session stays unlocked until the original five-minute deadline and then locks without further interaction. | FR-7.2.2, FR-7.2.6 | ![Proposed][proposed] |
 | AC-7.2.20 | One unlocked tab is open, with the default grace period in one trial and a custom one in another | Close the tab and reopen Cloud Drive just before the grace period ends. Repeat, reopening just after it ends. Then unlock, close the tab shortly before the inactivity deadline, and reopen after the deadline but within the grace period. Finally, unlock, select Lock, and refresh. | Only the first reopening stays unlocked, with its inactivity deadline unchanged. Every other case requires the master password. | FR-7.2.2, FC-7.2.1 | ![Proposed][proposed] |
+| AC-7.2.21 | A standard folder contains a protected photo and the session is locked | Open the photo, unlock, close the preview, then reopen the photo before timeout. Repeat using the option to open another tab. | The first preview opens in the same tab and closes back to the original folder. Returning preserves the unlock deadline. Reopening needs no second password. Only the explicit new-tab action opens another tab. | FR-7.2.7, FR-7.2.1, FR-5.1.1 | ![Proposed][proposed] |
 
 #### 7.7.3 Master password
 
