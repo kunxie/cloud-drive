@@ -84,7 +84,15 @@ and unlock them from any authorized device.
    Vault cookie for protected reads or changes. Reject forged state changes,
    invalid origins and expired or revoked sessions. Confirm that a backend
    restart locks the Vault and that locked uploads still follow FR-4.6.1.
+   Test [server-assisted restoration](02-system-design.md#334-unlocked-sessions)
+   after refresh, opening another tab and returning from the main interface.
+   Verify the original deadline survives. Try a missing cookie, expired
+   session, missing or corrupt ciphertext, and a lock during restoration.
+   Each must leave the Vault locked without discarding the public key pin.
 3. Deliver credential changes through the [notification workers](02-system-design.md#323-live-updates).
+   Verify that tabs on both origins share one inactivity timer while other
+   profiles remain independent. Test closing the last tab, suspension and
+   reopening before and after the grace deadline on each supported platform.
    Verify one connection per open interface per profile, cross-device locking,
    recovery key replacement and reconnection before enabling protected files
    on multiple devices.
@@ -92,7 +100,9 @@ and unlock them from any authorized device.
    before protected uploads. Test new and cleared profiles, a substituted
    public key with a matching service fingerprint, and mismatched key pairs.
    Verify that both recovery and password changes preserve the pin.
-5. Add protected uploads, folders, previews, and downloads.
+5. Add protected uploads, folders, previews, and downloads. Implement the
+   [navigation prompt](02-system-design.md#34-secure-vault) in both
+   directions. Test both choices and blocked tabs on supported browsers.
    Run AC-7.3.10 and AC-7.3.11 here and AC-7.3.12 during stage 3.
 
 ### Stage 3: concurrent use and conversion
@@ -105,12 +115,14 @@ and existing items can gain or lose protection.
 | Locks and conflicts | FR-2.4.1 through FR-2.4.5, FR-6.2.3, FC-2.4.1 |
 | Live updates | FR-5.5.1, FR-5.5.2, FR-8.3.1, FR-8.3.2 |
 | Direct links | FR-1.2.1 through FR-1.2.3, NFR-1.2.1 |
-| Protection changes | FR-7.1.1, FR-7.1.2, FR-7.1.4 through FR-7.1.6, FR-7.2.4, FR-7.5.1 through FR-7.5.7, NFR-7.1.3 |
+| Protection changes | FR-7.1.1, FR-7.1.2, FR-7.1.4 through FR-7.1.6, FR-7.2.4, FR-7.2.8, FR-7.5.1 through FR-7.5.7, NFR-7.1.3 |
 
 1. Extend the locking rules to conversions and verify stale edit rejection.
 2. Extend live updates to folder listings and previews.
 3. Add direct links.
 4. Add protection conversion and removal, which depend on the locks.
+   Extend the navigation prompt to active and resumable conversions.
+   Run AC-7.2.22 through AC-7.2.24, including mobile tab suspension tests.
 
 ## Master password setup and verification
 

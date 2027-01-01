@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Status | Draft |
-| Revision | 0.23 |
+| Revision | 0.25 |
 | Owner | Kun Xie |
 | Last updated | 2026-12-31 |
 
@@ -558,16 +558,12 @@ previewed, and resumed without loading them whole.
 
 #### 3.3.4 Unlocked sessions
 
-**Status:** Proposed<br>
+**Status:** Decided<br>
 **Covers:** FR-7.2.1 through FR-7.2.7, FC-7.2.1
 
-[Vault authorization](#vault-authorization) is decided. The diagram shows
-one proposal for restoring the decryption key within Secure Vault.
-Compare it with keeping the unlocked key only in a separate Vault worker
-shared across Vault tabs. That option removes the temporary IndexedDB copy
-and server-held wrapping key, but losing the worker requires a fresh unlock.
-Test both against FC-7.2.1 before changing the [session rules](01-requirements.md#browser-session-behavior).
-The [notification worker](#323-live-updates) is separate in either case.
+Use server-assisted restoration after a refresh, a new Vault tab or a
+return from the main interface. A worker alone can disappear when the
+last Vault page unloads. Restoration preserves the existing deadline.
 
 The **session ID** identifies the browser session. The **session wrapping
 key** encrypts a temporary copy of the drive private key so a refresh or
@@ -593,7 +589,7 @@ sequenceDiagram
     Note over B,S: Refresh or open another tab
     B->>D: Read the wrapped private key and IV
     B->>S: Request restoration with session ID cookie
-    alt Session valid and still unlocked
+    alt Verified owner, Vault origin and active session
         S-->>B: Session wrapping key and existing deadline
         B->>B: Unwrap locally and release wrapping key
     else Expired, revoked or unknown session
@@ -619,11 +615,17 @@ sequenceDiagram
 
 **Storage and access**
 
-- Use Web Crypto for session wrapping and IndexedDB via `idb` for the
-  encrypted copy and initialization vector (IV). Keep the master password
-  and plaintext drive private key in browser memory only.
-- Require a valid [Vault session](#vault-authorization) and the Vault
-  origin for restoration. The cookie alone cannot decrypt a file.
+- A dedicated Vault cryptographic worker generates a fresh 256-bit
+  wrapping key per unlock. Use Web Crypto AES-256-GCM with a fresh IV.
+  Store only the temporary ciphertext and IV for restoration in Vault
+  IndexedDB via `idb`. Keep the plaintext drive private key in worker memory.
+- FastAPI checks the verified owner, exact Vault origin, [HttpOnly session
+  cookie](#vault-authorization), revocation and deadlines before releasing
+  the wrapping key. The worker unwraps locally and releases the wrapping
+  key. Never send the temporary ciphertext to FastAPI.
+- On missing or invalid material, including failed authentication of the
+  ciphertext, stay locked and require a fresh unlock. Remove stale session
+  data without deleting the [verified public key](#drive-public-key-verification).
 - Keep wrapping keys in one active Uvicorn worker. Exclude keys and cookies
   from logs and traces. Send key responses with `Cache-Control: no-store`.
   A restart or deployment locks every session. Reject stale responses and
@@ -631,8 +633,17 @@ sequenceDiagram
 
 **Locking across tabs**
 
-- Use BroadcastChannel for state changes between Vault tabs only.
-  Each tab enforces the [session deadlines](01-requirements.md#browser-session-behavior) locally.
+- FastAPI owns lock state and deadlines. Use BroadcastChannel within each
+  origin and the existing SSE streams across origins. Scope session events
+  to the same browser profile. Send only lock status and deadlines. Neither
+  the main interface nor a notification worker receives restoration secrets.
+- Coalesce activity reports over at most five seconds. Use the time of the
+  last explicit interaction when calculating the deadline.
+- Track tab presence separately from explicit activity. Heartbeats and
+  reconnects never extend the inactivity deadline. Apply the last-tab
+  grace period across both origins. Test presence detection during mobile
+  suspension before relying on it.
+- Each tab enforces the [session deadlines](01-requirements.md#browser-session-behavior) locally.
   Lock immediately on manual lock or confirmed connectivity loss, even if
   the service cannot be reached. Invalidate any pending session on reconnect
   before allowing restoration. A live update disconnect alone follows FR-7.2.6.
@@ -735,17 +746,27 @@ device and stage a readable copy, then switch in the same way.
 ### 3.4 Secure Vault
 
 **Status:** Decided<br>
-**Covers:** FR-7.2.7, FR-4.6.1, NFR-1.2.1, NFR-7.1.1, NFR-7.1.2
+**Covers:** FR-7.2.7, FR-7.2.8, FR-4.6.1, NFR-1.2.1, NFR-7.1.1, NFR-7.1.2
 
 Secure Vault is the internal name for the origin that handles protected
 operations. Both frontends use Cloud Drive branding, controls, item IDs,
 folder paths and navigation. The owner never has to choose an application
 or move files into a separate library.
 
-**Navigation (FR-7.2.7)**
+**Navigation (FR-7.2.7, FR-7.2.8)**
 
-1. Open a protected item on the Vault origin in the current tab unless
-   the owner requests a new tab. Pass only the opaque [item link](#315-direct-links).
+Keep transfers and protection changes alive across client-side route
+changes. Before either interface replaces the document, check whether
+this page owns active or resumable work that requires it to stay open.
+If so, show the FR-7.2.8 prompt. Open a new tab only on explicit selection.
+If the browser blocks it, keep the original page and offer a retry.
+Never pass transfer credentials or keys to the destination.
+
+The prompt covers application navigation. Browser suspension, reload
+and tab closure remain subject to the existing interruption rules.
+
+1. Open protected items on the Vault origin in the selected tab.
+   Pass only the opaque [item link](#315-direct-links).
 2. Recheck access and lock state in the Vault. After any required unlock,
    continue directly to the requested folder or preview.
 3. On Back or preview close, restore the appropriate folder under FR-5.1.1.
@@ -1077,14 +1098,12 @@ finalizing the design.
 | iPhone and iPad may run out of memory or stop early when saving a large protected file (FC-6.1.1). | **Large protected download:** save a protected 10 GiB file on each device. | Lower the file size limit (FC-3.2.2) for all files. | Not started |
 | The browser’s own player may not play or seek a protected video (FC-5.2.1). | **Protected video preview:** play and seek a protected 500 MiB video on every device. | Lower the video preview limit for all files. | Not started |
 | A shared worker may stop or miss notifications when iPhone or iPad suspends the browser (FR-8.3.2). | **Shared event stream:** count one stream for several main tabs, then two after opening several Vault tabs in the same profile. Suspend and resume. Check for duplicate streams, missed updates and protected data in main tabs. | Elect one tab per origin to share notifications with its peers. | Not started |
-| A session may not survive a refresh, or may not lock on time after closing, crashing, or suspension (FC-7.2.1). | **Session refresh:** compare the two [Vault session options](#334-unlocked-sessions) on every device, including loss of the worker. | Revisit the grace period with the owner. | Not started |
+| A session may not survive a refresh, or may not lock on time after closing, crashing, or suspension (FC-7.2.1). | **Session refresh:** test [restoration](#334-unlocked-sessions) across origins, worker loss and both sides of the grace deadline. Verify that activity and lock notifications stay within one profile. | Revisit the grace period with the owner. | Not started |
 
 ## 6. Open Questions
 
 | Question | Needed before |
 | --- | --- |
-| How can same-tab navigation avoid interrupting an active upload, download or protection conversion when the current page must stay open (FR-4.3.1, FR-6.3.1, FR-7.5.4)? | Implementing [protected navigation](#34-secure-vault) |
-| Which [session option](#334-unlocked-sessions) preserves the unlock deadline across navigation, refresh and the last-tab grace period without giving the main origin access to Vault keys? | Finalizing Vault sessions |
 | Where should sampled traces be stored, and what retention fits the budget? | The first production deployment |
 | How is a failed deployment rolled back, including its database migration? | The first production deployment |
 | What are the performance targets for the main operations? | Finalizing the [API design](03-api-design.md) |
